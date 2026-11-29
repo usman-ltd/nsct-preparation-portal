@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bank from '../data/bank.json' with {type:'json'};
-import {subjects,generate,quota,present,record} from '../server/papers.mjs';
+import {subjects,generate,quota,present,record,balancedOptions} from '../server/papers.mjs';
 
 test('HEC quotas, shuffled answer mapping and fairness across selected papers',()=>{
   assert.deepEqual(quota(100,subjects).map(q=>q.count),[20,10,10,10,10,10,10,10,5,5]);
@@ -44,5 +44,16 @@ test('learning locks the first choice; exam keys stay private through revision',
     assert(present(paper).score>=19);
     assert(present(paper).questions.every(q=>q.explanations.length===4));
     assert.throws(()=>record(paper,'answer',{index:0,choice:2}));
+  }
+});
+
+test('hard papers contain only questions with similarly sized options',()=>{
+  const usage={};
+  const paper=generate({subjects:subjects.map(s=>s.id),mode:'exam',difficulty:'hard',size:100},bank,usage);
+  assert.equal(paper.questions.length,100);
+  assert(paper.questions.every(question=>balancedOptions(bank.find(q=>q.id===question.key))));
+  for(const subject of subjects){
+    const expected=Math.floor(100*subject.weight/100);
+    assert.equal(paper.questions.filter(question=>question.subject===subject.id).length,expected);
   }
 });

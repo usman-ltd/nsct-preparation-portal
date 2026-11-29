@@ -148,6 +148,12 @@ nav {
 .linkbtn:hover {
   background: var(--soft);
 }
+.navlink,
+.linkbtn {
+  transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+.navlink:hover,
+.linkbtn:hover { transform: translateY(-1px); }
 .linkbtn {
   color: #385363;
 }
@@ -230,6 +236,11 @@ footer .foot {
 .summary {
   border-radius: 14px;
 }
+.panel,
+.tinted,
+.summary {
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
 .hero {
   background: var(--navy);
   color: white;
@@ -242,7 +253,9 @@ footer .foot {
   flex-direction: column;
   justify-content: space-between;
   gap: 2.2rem;
+  transition: box-shadow .28s ease, transform .28s ease;
 }
+.hero::before { transition: transform .4s ease; }
 .hero h1 {
   font-size: clamp(3rem, 5vw, 4.7rem);
   letter-spacing: -0.058em;
@@ -384,9 +397,14 @@ input::placeholder {
   justify-content: center;
   align-items: center;
   min-height: 44px;
+  transition: background-color .2s ease, border-color .2s ease, color .2s ease, transform .2s ease;
 }
 .btn:hover {
   background: #214f66;
+  transform: translateY(-1px);
+}
+.btn:active {
+  transform: translateY(0) scale(.985);
 }
 .btn.alt {
   background: white;
@@ -752,7 +770,7 @@ details p {
     width: 92%;
   }
   .brand img {
-    width: 127px;
+    width: 110px;
   }
   .mast {
     padding: 0.45rem 0;
@@ -868,7 +886,7 @@ details p {
 }
 
 .brand { align-items: center; gap: 1rem; text-decoration: none; }
-.faculty-name { max-width: 14em; padding-left: 1rem; border-left: 1px solid var(--line); font-weight: 650; color: var(--navy); line-height: 1.25; }
+.faculty-name { max-width: 14em; padding-left: 1rem; border-left: 1px solid var(--line); font: 600 1.05rem/1.25 "Times New Roman", Times, serif; color: var(--navy); }
 .hero::before {
   content: ""; position: absolute; inset: 0 0 -26%; z-index: -1;
   background: linear-gradient(95deg, #072637f2, #0b31469c 65%, #0b31464d),
@@ -877,11 +895,29 @@ details p {
 .deadline { border-top: 1px solid #ffffff66; padding-top: 1rem; }
 .deadline-date { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; }
 .deadline-date time { font-weight: 700; color: #ffdb9e; }
+.countdown-lead { margin: .6rem 0 0 !important; color: #fff !important; font: 600 1.15rem/1.25 "Times New Roman", Times, serif; }
 .countdown { display: flex; gap: clamp(.8rem, 3vw, 2rem); margin-top: .6rem; }
 .countdown span { display: grid; color: #fff; font-size: .8rem; }
 .countdown b { font-size: clamp(1.45rem, 3vw, 2.15rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.countdown-trail { margin: .15rem 0 0 !important; color: #fff !important; font: 600 1.15rem/1.25 "Times New Roman", Times, serif; }
+.countdown-note { margin: .7rem 0 .85rem !important; color: #d8e5eb !important; font-size: .92rem; }
+.hero-cta { background: #f0ba68; border-color: #f0ba68; color: #102f45; min-width: 9rem; }
+.hero-cta:hover { background: #ffd489; border-color: #ffd489; color: #102f45; }
 .syllabus-note { max-width: 72ch; }
 .syllabus-intro p { max-width: 56ch; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hero:hover { box-shadow: 0 16px 40px rgb(16 47 69 / 16%); }
+  .hero:hover::before { transform: scale(1.025); }
+  .panel:not(.auth):hover,
+  .tinted:hover,
+  .summary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgb(16 47 69 / 10%);
+    border-color: #b5c8d0;
+  }
+  .panel:focus-within,
+  .tinted:focus-within { border-color: #86a9b7; box-shadow: 0 0 0 3px rgb(50 104 126 / 12%); }
+}
 @media (max-width: 780px) {
   .mast nav { flex-wrap: wrap; }
   footer .foot { flex-wrap: wrap; gap: 1rem 2rem; }
@@ -890,6 +926,9 @@ details p {
   .mast { flex-wrap: wrap; }
   .brand { gap: .55rem; }
   .faculty-name { max-width: 12em; padding-left: .55rem; font-size: .85rem; }
+}
+@media (max-width: 520px) {
+  .faculty-name { max-width: 11em; padding-left: .45rem; font-size: .88rem; }
 }
 .about { padding-block: clamp(2rem, 5vw, 4.5rem); }
 #team-title { margin: 0; }
@@ -951,3 +990,17 @@ details p {
 .institution-add { border-top: 1px solid #cedadc; font-weight: 650; }
 
 .recovery { max-width: 32rem; margin-inline: auto; }
+.hero-copy, .hero .deadline { position: relative; z-index: 1; }
+.difficulty-picks .pick { min-width: 7.5rem; }
+.boot-screen { min-height: 16rem; display: grid; place-items: center; font-weight: 600; }
+.booting #nav { visibility: hidden; }
+.booting #main { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+@media (max-width: 520px) {
+  .faculty-name { max-width: 10em; font-size: .98rem; }
+  .countdown { gap: clamp(.65rem, 4vw, 1.2rem); }
+  .countdown span { font-size: .72rem; }
+  .countdown b { font-size: clamp(1.3rem, 7vw, 1.7rem); }
+}

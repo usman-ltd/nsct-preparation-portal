@@ -29,14 +29,21 @@ export function quota(size, selected) {
   return rows;
 }
 
+export function balancedOptions(question) {
+  const lengths=question.options.map(option=>option.trim().length);
+  return Math.max(...lengths)-Math.min(...lengths)<=6;
+}
+
 export function generate(body,bank,usage) {
   const {mode,size} = body;
+  const difficulty=body.difficulty || 'moderate';
   if (!['exam','learn'].includes(mode) || ![20,50,100].includes(size)) throw new RequestError(400,'Choose an available paper length and feedback mode.');
+  if (!['moderate','hard'].includes(difficulty)) throw new RequestError(400,'Choose a difficulty.');
   if (!Array.isArray(body.subjects) || !body.subjects.length || body.subjects.some(id => !subjects.some(s => s.id===id))) throw new RequestError(400,'Choose at least one available subject.');
   const selected = subjects.filter(s => body.subjects.includes(s.id));
   const questions = [];
   for (const {id,count} of quota(size,selected)) {
-    const pool = shuffle(bank.filter(q => q.subject===id));
+    const pool = shuffle(bank.filter(q => q.subject===id && (difficulty==='moderate' || balancedOptions(q))));
     if (pool.length < count) throw new RequestError(422,'The selected subjects have too few available questions for that length.');
     pool.sort((a,b) => (usage[a.id] || 0) - (usage[b.id] || 0));
     for (const q of pool.slice(0,count)) {
@@ -46,13 +53,13 @@ export function generate(body,bank,usage) {
       usage[q.id] = (usage[q.id] || 0)+1;
     }
   }
-  return {id:randomUUID(),createdAt:new Date().toISOString(),completedAt:null,subjects:selected.map(s=>s.id),size,mode,completed:false,questions:shuffle(questions)};
+  return {id:randomUUID(),createdAt:new Date().toISOString(),completedAt:null,subjects:selected.map(s=>s.id),size,mode,difficulty,completed:false,questions:shuffle(questions)};
 }
 
 export function summary(a) {
   const answered = a.questions.filter(q=>q.choice!==null).length;
   const score = a.completed ? a.questions.filter(q=>q.choice===q.correct).length : null;
-  return {id:a.id,mode:a.mode,size:a.size,answered,score,completed:a.completed,createdAt:a.createdAt,updatedAt:a.updatedAt || a.createdAt,completedAt:a.completedAt || null,subjects:a.subjects};
+  return {id:a.id,mode:a.mode,difficulty:a.difficulty || 'moderate',size:a.size,answered,score,completed:a.completed,createdAt:a.createdAt,updatedAt:a.updatedAt || a.createdAt,completedAt:a.completedAt || null,subjects:a.subjects};
 }
 
 const formatLabels = new Set([

@@ -74,7 +74,7 @@ async function sendMail(email,otp,purpose) {
     if (!process.env.GMAIL_USER) throw new Error('Incomplete Gmail configuration');
     const transporter=nodemailer.createTransport({service:'gmail',auth:{user:process.env.GMAIL_USER,
       pass:process.env.GMAIL_APP_PASSWORD.replace(/\s/g,'')},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:12000});
-    await transporter.sendMail({from:{name:'NSCT Preparation Portal',address:process.env.GMAIL_USER},to:email,...message});
+    await transporter.sendMail({from:{name:'Riphah Sahiwal NSCT Portal',address:process.env.GMAIL_USER},replyTo:process.env.GMAIL_USER,to:email,...message});
     return;
   }
   if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM) throw new Error('Mail configuration unavailable');

@@ -147,6 +147,308 @@ function startCountdown() {
   update();
 }
 
+let networkFrame = 0;
+let networkScenes = [];
+let activeNetworkScene = null;
+const networkSceneBySurface = new WeakMap();
+function clearNetworkPointer(scene) {
+  if (!scene) return;
+  scene.leavePoint = scene.pointer;
+  scene.pointer = null;
+  scene.leaving = true;
+}
+function handleNetworkPointer(event) {
+  const surface = event.target instanceof Element
+    ? event.target.closest(".network-surface")
+    : null;
+  const nextScene = surface ? networkSceneBySurface.get(surface) : null;
+  if (activeNetworkScene && activeNetworkScene !== nextScene) clearNetworkPointer(activeNetworkScene);
+  activeNetworkScene = nextScene || null;
+  if (!nextScene) return;
+  const bounds = nextScene.canvas.getBoundingClientRect();
+  const next = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+  const now = performance.now();
+  if (nextScene.pointer && nextScene.pointerTime) {
+    const elapsed = Math.max(1, now - nextScene.pointerTime);
+    nextScene.pointerVelocity = {
+      x: (next.x - nextScene.pointer.x) / elapsed,
+      y: (next.y - nextScene.pointer.y) / elapsed,
+    };
+    nextScene.pointerSpeed = Math.hypot(nextScene.pointerVelocity.x, nextScene.pointerVelocity.y) * 1000;
+    if (nextScene.pointerSpeed > 1650 && now - nextScene.lastBreakAt > 260) {
+      nextScene.breakImpulse = true;
+      nextScene.lastBreakAt = now;
+    }
+  }
+  nextScene.pointer = next;
+  nextScene.pointerTime = now;
+}
+function leaveNetworkPointer() {
+  clearNetworkPointer(activeNetworkScene);
+  activeNetworkScene = null;
+}
+function animateNetworks() {
+  cancelAnimationFrame(networkFrame);
+  main.removeEventListener("pointermove", handleNetworkPointer);
+  main.removeEventListener("pointerleave", leaveNetworkPointer);
+  activeNetworkScene = null;
+  networkScenes.forEach((scene) => {
+    scene.observer.disconnect();
+    scene.visibilityObserver.disconnect();
+    scene.canvas.remove();
+  });
+  networkScenes = [];
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const surfaces = main.querySelectorAll(".hero, .summary, .panel, .tinted");
+  for (const surface of surfaces) {
+    const canvas = document.createElement("canvas");
+    canvas.className = "surface-network";
+    canvas.setAttribute("aria-hidden", "true");
+    surface.classList.add("network-surface");
+    surface.prepend(canvas);
+    const context = canvas.getContext("2d");
+    if (!context) {
+      canvas.remove();
+      continue;
+    }
+    const color = getComputedStyle(surface).backgroundColor.match(/[\d.]+/g)?.slice(0, 3).map(Number) || [255, 255, 255];
+    const lightness = (Math.max(...color) + Math.min(...color)) / 2;
+    const ink = lightness < 135 ? "255, 255, 255" : "11, 49, 70";
+    const node = lightness < 135 ? "232, 195, 132" : "50, 104, 126";
+    const points = [];
+    const scene = {
+      surface, canvas, context, points, observer: new ResizeObserver(resize),
+      width: 0, height: 0, ratio: 1, visible: false, visibilityObserver: null, pointer: null, pointerSpeed: 0, pointerTime: 0,
+      pointerVelocity: { x: 0, y: 0 }, lastBreakAt: 0,
+      breakImpulse: false, leaving: false, leavePoint: null, ink, node,
+      selected: null, nearestIndices: null, nearestDistances: null,
+    };
+    function resize() {
+      const bounds = surface.getBoundingClientRect();
+      scene.width = bounds.width;
+      scene.height = bounds.height;
+      scene.ratio = Math.min(devicePixelRatio || 1, 1.1);
+      canvas.width = Math.round(scene.width * scene.ratio);
+      canvas.height = Math.round(scene.height * scene.ratio);
+      points.length = 0;
+      const count = Math.max(8, Math.min(22, Math.round((scene.width * scene.height) / 36000)));
+      for (let i = 0; i < count; i++) points.push({
+        x: Math.random() * scene.width, y: Math.random() * scene.height,
+        vx: (Math.random() - .5), vy: (Math.random() - .5),
+        orbitRadius: 42 + Math.random() * 46, orbitDirection: Math.random() > .5 ? 1 : -1,
+        orbitSpeed: .7 + Math.random() * .3,
+        radius: Math.random() * 1.25 + 1, neighbors: 2 + (Math.random() > .55 ? 1 : 0),
+        alpha: 1, attached: false, attachedFor: 0, attachedLimit: 0,
+        detaching: false, detachedFor: 0, fadeDuration: 0, fadeFrom: 1,
+      });
+      scene.selected = new Uint8Array(count * count);
+      scene.nearestIndices = new Int8Array(count * 3);
+      scene.nearestDistances = new Float32Array(count * 3);
+      networkSceneBySurface.set(surface, scene);
+    }
+    function detach(point, center = scene.pointer) {
+      if (!point.attached || point.detaching) return;
+      point.attached = false;
+      point.detaching = true;
+      point.detachedFor = 0;
+      point.fadeDuration = 700 + Math.random() * 650;
+      point.fadeFrom = point.alpha;
+      point.trailAnchor = center ? { x: center.x, y: center.y } : null;
+      const dx = center ? point.x - center.x : Math.random() - .5;
+      const dy = center ? point.y - center.y : Math.random() - .5;
+      const length = Math.hypot(dx, dy) || 1;
+      const kick = .7 + Math.random() * .5;
+      point.vx += dx / length * kick;
+      point.vy += dy / length * kick;
+    }
+    function respawn(point) {
+      point.x = Math.random() * scene.width;
+      point.y = Math.random() * scene.height;
+      point.vx = (Math.random() - .5);
+      point.vy = (Math.random() - .5);
+      point.orbitRadius = 42 + Math.random() * 46;
+      point.orbitDirection = Math.random() > .5 ? 1 : -1;
+      point.orbitSpeed = .7 + Math.random() * .3;
+      point.alpha = 0;
+      point.attached = false;
+      point.attachedFor = 0;
+      point.attachedLimit = 0;
+      point.detaching = false;
+      point.detachedFor = 0;
+      point.fadeDuration = 0;
+      point.fadeFrom = 1;
+      point.trailAnchor = null;
+    }
+    scene.visibilityObserver = new IntersectionObserver(([entry]) => {
+      scene.visible = entry.isIntersecting;
+    }, { rootMargin: "80px" });
+    scene.observer.observe(surface);
+    scene.visibilityObserver.observe(surface);
+    resize();
+    networkScenes.push(scene);
+  }
+  main.addEventListener("pointermove", handleNetworkPointer, { passive: true });
+  main.addEventListener("pointerleave", leaveNetworkPointer, { passive: true });
+  let previousTime = 0;
+  let nextFrameAt = 0;
+  function draw(time = performance.now()) {
+    if (time < nextFrameAt) {
+      networkFrame = requestAnimationFrame(draw);
+      return;
+    }
+    nextFrameAt = time + 1000 / 30;
+    const frameScale = previousTime ? Math.min(3, (time - previousTime) / (1000 / 60)) : 1;
+    previousTime = time;
+    for (const scene of networkScenes) {
+      const { context, canvas, points, width, height, ratio, pointer, ink, node } = scene;
+      if (!scene.visible || !width || !height) continue;
+      const deltaMs = frameScale * (1000 / 60);
+      scene.pointerSpeed *= Math.exp(-deltaMs / 170);
+      if (scene.leaving || scene.breakImpulse) {
+        for (const point of points) {
+          const behindCursor = pointer &&
+            (point.x - pointer.x) * scene.pointerVelocity.x + (point.y - pointer.y) * scene.pointerVelocity.y < 0;
+          if (point.attached && (scene.leaving || (behindCursor && Math.random() < .7))) {
+            detach(point, scene.leaving ? scene.leavePoint : pointer);
+          }
+        }
+        scene.leaving = false;
+        scene.breakImpulse = false;
+        scene.leavePoint = null;
+      }
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      for (const point of points) {
+        if (!reduced) {
+          point.vx += (Math.random() - .5) * .0325 * frameScale;
+          point.vy += (Math.random() - .5) * .0325 * frameScale;
+          point.vx *= Math.pow(.999, frameScale);
+          point.vy *= Math.pow(.999, frameScale);
+          let x = point.x + point.vx * frameScale;
+          let y = point.y + point.vy * frameScale;
+          if (point.detaching) {
+            point.detachedFor += deltaMs;
+            point.alpha = point.fadeFrom * Math.max(0, 1 - point.detachedFor / point.fadeDuration);
+            if (point.detachedFor >= point.fadeDuration) {
+              respawn(point);
+              continue;
+            }
+          } else if (pointer) {
+            const dx = pointer.x - x, dy = pointer.y - y, distance = Math.hypot(dx, dy);
+            if ((distance < 260 || (point.attached && distance < 320)) && distance > 1) {
+              if (!point.attached) {
+                point.attached = true;
+                point.attachedFor = 0;
+                point.attachedLimit = 2600 + Math.random() * 1500;
+              }
+              point.attachedFor += deltaMs;
+              point.alpha = Math.min(1, point.alpha + deltaMs / 420);
+              const pull = 1 - Math.exp(-(frameScale * (1000 / 60)) / 230);
+              const radius = Math.max(point.orbitRadius, distance + (point.orbitRadius - distance) * pull);
+              const angle = Math.atan2(dy, dx) + point.orbitDirection * point.orbitSpeed * frameScale / 60;
+              x = pointer.x + Math.cos(angle) * radius;
+              y = pointer.y + Math.sin(angle) * radius;
+              point.vx *= .68;
+              point.vy *= .68;
+              if (point.attachedFor >= point.attachedLimit) {
+                point.x = x;
+                point.y = y;
+                detach(point, pointer);
+              }
+            } else {
+              point.alpha = Math.min(1, point.alpha + deltaMs / 420);
+              if (point.attached) {
+                point.x = x;
+                point.y = y;
+                detach(point, pointer);
+              }
+            }
+          } else {
+            point.alpha = Math.min(1, point.alpha + deltaMs / 420);
+            if (point.attached) {
+              point.x = x;
+              point.y = y;
+              detach(point, null);
+            }
+          }
+          point.x = x;
+          point.y = y;
+          if (point.x < 0 || point.x > width) point.vx *= -1;
+          if (point.y < 0 || point.y > height) point.vy *= -1;
+          point.x = Math.max(0, Math.min(width, point.x));
+          point.y = Math.max(0, Math.min(height, point.y));
+        }
+      }
+      const count = points.length;
+      const { selected, nearestIndices, nearestDistances } = scene;
+      selected.fill(0);
+      nearestIndices.fill(-1);
+      nearestDistances.fill(Infinity);
+      for (let i = 0; i < count; i++) {
+        const limit = points[i].neighbors;
+        for (let j = 0; j < count; j++) {
+          if (i === j) continue;
+          const a = points[i], b = points[j];
+          const dx = a.x - b.x, dy = a.y - b.y;
+          const distanceSquared = dx * dx + dy * dy;
+          if (distanceSquared >= 175 * 175 || Math.min(a.alpha, b.alpha) <= .04) continue;
+          const distance = Math.sqrt(distanceSquared);
+          for (let slot = 0; slot < limit; slot++) {
+            const offset = i * 3 + slot;
+            if (distance >= nearestDistances[offset]) continue;
+            for (let shift = limit - 1; shift > slot; shift--) {
+              const to = i * 3 + shift, from = to - 1;
+              nearestDistances[to] = nearestDistances[from];
+              nearestIndices[to] = nearestIndices[from];
+            }
+            nearestDistances[offset] = distance;
+            nearestIndices[offset] = j;
+            break;
+          }
+        }
+        for (let slot = 0; slot < limit; slot++) {
+          const neighbor = nearestIndices[i * 3 + slot];
+          if (neighbor >= 0) selected[i * count + neighbor] = 1;
+        }
+      }
+      for (let i = 0; i < count; i++) for (let j = i + 1; j < count; j++) {
+        if (!selected[i * count + j] && !selected[j * count + i]) continue;
+        const source = points[i], target = points[j];
+        const distance = Math.hypot(source.x - target.x, source.y - target.y);
+        const opacity = (.035 + .16 * (1 - distance / 175)) * Math.min(source.alpha, target.alpha);
+        context.strokeStyle = `rgba(${ink}, ${opacity})`;
+        context.lineWidth = 1;
+        context.beginPath(); context.moveTo(source.x, source.y); context.lineTo(target.x, target.y); context.stroke();
+      }
+      if (pointer) {
+        for (const point of points) {
+          if (!point.attached || point.detaching) continue;
+          const distance = Math.hypot(point.x - pointer.x, point.y - pointer.y);
+          if (distance > 280) continue;
+          context.strokeStyle = `rgba(${ink}, ${(.08 + .2 * (1 - distance / 280)) * point.alpha})`;
+          context.lineWidth = 1.15;
+          context.beginPath(); context.moveTo(pointer.x, pointer.y); context.lineTo(point.x, point.y); context.stroke();
+        }
+        context.fillStyle = `rgba(${node}, .9)`;
+        context.beginPath(); context.arc(pointer.x, pointer.y, 3, 0, 6.28); context.fill();
+      }
+      for (const point of points) {
+        if (!point.detaching || !point.trailAnchor || point.alpha <= .01) continue;
+        context.strokeStyle = `rgba(${ink}, ${.22 * point.alpha})`;
+        context.lineWidth = 1.15;
+        context.beginPath(); context.moveTo(point.trailAnchor.x, point.trailAnchor.y); context.lineTo(point.x, point.y); context.stroke();
+      }
+      for (const point of points) {
+        if (point.alpha <= .01) continue;
+        context.fillStyle = `rgba(${node}, ${.7 * point.alpha})`;
+        context.beginPath(); context.arc(point.x, point.y, point.radius, 0, 6.28); context.fill();
+      }
+    }
+    if (!reduced) networkFrame = requestAnimationFrame(draw);
+  }
+  draw();
+}
+
 function passwordField(name, label, current = false) {
   return `<label>${label}<input name="${name}" type="password" required maxlength="128"
     autocomplete="${current ? "current-password" : "new-password"}" ${current ? "" : 'minlength="12"'}></label>`;
@@ -231,7 +533,7 @@ function landing(page) {
           <div id="institution-list" role="listbox" aria-label="Institutions" hidden></div></div>` +
         pass
       : email + pass;
-  main.innerHTML = `<section class="landing"><div class="hero"><div>${eyebrow("Computer Science · 2027")}<h1>NSCT <em>Preparation</em> Portal</h1><p>Practise by subject or take a full Computer Science mock paper for the National Skills Competency Test.</p></div><div class="deadline"><div class="deadline-date">Preparation target <time datetime="${targetDate}">22 January 2027</time></div><div class="countdown" role="timer" aria-label="Time until the preparation target">${["Days", "Hours", "Minutes", "Seconds"].map(label => `<span><b>00</b>${label}</span>`).join("")}</div></div></div><div class="panel auth"><h2>${title}</h2><p>${desc}</p><form class="fields" data-form="${verify ? "verify" : isRegister ? "register" : "login"}">${fields}${isRegister ? '<span class="small">Use at least 12 characters for your password.</span>' : ""}<button class="btn" type="submit">${verify ? "Verify and continue" : isRegister ? "Create account" : "Sign in"}</button></form>${verify ? '<p class="switch"><button class="btn alt" data-do="resend">Resend code</button></p>' : ""}<p class="switch">${isRegister || verify ? '<a class="link" href="#/login">Back to sign in</a>' : 'New to the portal? <a class="link" href="#/register">Create an account</a>'}</p>${!verify && !isRegister ? '<a class="small" href="#/verify">Verify an existing registration</a>' : ""}${verify ? "" : '<p><a class="link" href="#/forgot">Forgot password?</a></p>'}${page === "password-updated" ? '<p role="status">Password updated. Sign in with your new password.</p>' : ""}</div></section>${subjectTable()}`;
+  main.innerHTML = `<section class="landing"><div class="hero"><div class="hero-copy">${eyebrow("Computer Science · 2027")}<h1>NSCT <em>Preparation</em> Portal</h1><p>Practise by subject or take a full Computer Science mock paper for the National Skills Competency Test.</p></div><div class="deadline"><div class="deadline-date"><span>Preparation target</span><time datetime="${targetDate}">22 January 2027</time></div><p class="countdown-lead">Just</p><div class="countdown" role="timer" aria-label="Time until the preparation target">${["Days", "Hours", "Minutes", "Seconds"].map(label => `<span><b>00</b>${label}</span>`).join("")}</div><p class="countdown-trail">is remaining!</p><p class="countdown-note">Use each practice to prepare for your one exam attempt.</p>${!isRegister && !verify ? '<a class="btn hero-cta" href="#/register">Start now!</a>' : ""}</div></div><div class="panel auth"><h2>${title}</h2><p>${desc}</p><form class="fields" data-form="${verify ? "verify" : isRegister ? "register" : "login"}">${fields}${isRegister ? '<span class="small">Use at least 12 characters for your password.</span>' : ""}<button class="btn" type="submit">${verify ? "Verify and continue" : isRegister ? "Create account" : "Sign in"}</button></form>${verify ? '<p class="switch"><button class="btn alt" data-do="resend">Resend code</button></p>' : ""}<p class="switch">${isRegister || verify ? '<a class="link" href="#/login">Back to sign in</a>' : 'New to the portal? <a class="link" href="#/register">Create an account</a>'}</p>${!verify && !isRegister ? '<a class="small" href="#/verify">Verify an existing registration</a>' : ""}${verify ? "" : '<p><a class="link" href="#/forgot">Forgot password?</a></p>'}${page === "password-updated" ? '<p role="status">Password updated. Sign in with your new password.</p>' : ""}</div></section>${subjectTable()}`;
   if (isRegister) attachInstitutionSearch(main.querySelector(".institution-search"), api);
   startCountdown();
 }
@@ -264,7 +566,7 @@ function setup(preset) {
       "Build a practice paper",
       "Choose the subjects, length and feedback style for this attempt.",
     ) +
-    `<div class="columns"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${subjects.map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
+    `<div class="columns"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${subjects.map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Difficulty</legend><div class="choices difficulty-picks">${pick("difficulty", "moderate", "Moderate", true)}${pick("difficulty", "hard", "Hard")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
   setupChange();
 }
 function setupChange() {
@@ -276,7 +578,8 @@ function setupChange() {
   $("#subjects").hidden = all;
   const selected = subjects.filter((s) => all || ids.includes(s.id));
   const weight = selected.reduce((sum, s) => sum + s.weight, 0),
-    size = Number(data.get("size"));
+    size = Number(data.get("size")),
+    difficulty = data.get("difficulty");
   const rows = selected.map((s) => ({
     subject: s,
     count: Math.floor((size * s.weight) / weight),
@@ -300,10 +603,10 @@ function setupChange() {
       : "Change your selections until you submit. Answers and explanations appear in your report.";
   const shortage = rows.find(
     ({ subject, count }) =>
-      Number.isFinite(subject.count) && subject.count < count,
+      Number.isFinite(subject.count) && (difficulty === "hard" ? subject.hardCount : subject.count) < count,
   );
   $("#capacity").textContent = shortage
-    ? `${shortage.subject.name} has ${shortage.subject.count} available questions for its ${shortage.count}-question allocation. Choose a shorter paper or include more subjects.`
+    ? `${shortage.subject.name} has ${difficulty === "hard" ? shortage.subject.hardCount : shortage.subject.count} available questions for its ${shortage.count}-question allocation. Choose a shorter paper or include more subjects.`
     : "";
   form.querySelector("[type=submit]").disabled =
     !selected.length || Boolean(shortage);
@@ -496,7 +799,7 @@ async function render() {
     if (!authReady) await identity();
     if (turn !== revision) return;
     navigation(page);
-    if (page === "syllabus") {
+      if (page === "syllabus") {
       syllabus();
       return;
     }
@@ -583,6 +886,8 @@ async function render() {
       main.innerHTML = `<section class="panel"><h1>Unable to open this page</h1><div class="actions section"><button class="btn" data-do="retry">Try again</button>${btn("", "Dashboard", true)}</div></section>`;
     }
     warn(error.message);
+  } finally {
+    document.body.classList.remove("booting");
   }
 }
 async function run(task, element) {
@@ -620,7 +925,8 @@ document.addEventListener("submit", (event) => {
   run(async () => {
     if (action === "start") {
       const result = await api("start", {
-        size: Number(values.size),
+          size: Number(values.size),
+          difficulty: values.difficulty,
         mode: values.mode,
         subjects:
           values.scope === "all"
@@ -790,8 +1096,7 @@ window.addEventListener("pageshow", (event) => {
     render();
   }
 });
-navigation("");
-landing(route()[0]);
+document.body.classList.add("booting");
 render();
 
 document.querySelector(".skip").addEventListener("click", (event) => {

@@ -1,4 +1,4 @@
-import {subjects,generate,present,summary,record,RequestError} from './papers.mjs';
+import {subjects,generate,present,summary,record,RequestError,balancedOptions} from './papers.mjs';
 import {authenticate,authRoute,withSessionRenewal} from './auth.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,7 +66,9 @@ export function makeHandler({sql,bank,handleAuth=authRoute}) {
         const overrides=await sql`SELECT question_id FROM question_overrides WHERE disabled`;
         const disabled=new Set(overrides.map(r=>r.question_id));
         const available=bank.filter(q=>!disabled.has(q.id));
-        if (action==='me') return respond({user,subjects:subjects.map(s=>({...s,count:available.filter(q=>q.subject===s.id).length}))});
+        if (action==='me') return respond({user,subjects:subjects.map(s=>({...s,
+          count:available.filter(q=>q.subject===s.id).length,
+          hardCount:available.filter(q=>q.subject===s.id && balancedOptions(q)).length}))});
         if (action==='start') return respond({attempt:await start(body,available,user,sql)});
         const students=await sql`SELECT u.id,u.name,u.email,u.institution,count(a.id)::int AS attempts,
           activity.last_seen_at AS "lastActiveAt" FROM users u LEFT JOIN attempts a ON a.user_id=u.id
