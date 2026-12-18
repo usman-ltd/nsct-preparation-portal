@@ -1,4 +1,14 @@
 import { attachInstitutionSearch } from "./institution-search.js";
+import { prepareAbout, mountAbout } from "./site-nav.js";
+import { HEC_SOURCE, PROGRAMMES, ALL_NAMES, PART_A_MS, PART_B_MS, timeLeft, readWriting, saveWriting } from "./hec-mock.js";
+const studio = () => import("./prompt-studio.js");
+let hec = null;
+let extraSubjects = [];
+let closeStudio = null;
+let clockTimer;
+let attemptList = null;
+let expirySubmission = null;
+const fullMock = (a) => a?.paperType === "hec" && a.includeWriting !== false;
 
 const $ = (s) => document.querySelector(s);
 const main = $("#main");
@@ -37,7 +47,7 @@ let revision = 0;
 let pendingEmail = "";
 let reviewFilter = "all";
 let adminPage = 0;
-const subjectName = (id) => subjects.find((s) => s.id === id)?.name || id;
+const subjectName = (id, official = false) => (official ? ALL_NAMES[id] : null) || subjects.find((s) => s.id === id)?.name || extraSubjects.find((s) => s.id === id)?.name || hec?.programmes.flatMap((p)=>p.courses).find((s)=>s.id===id)?.name || ALL_NAMES[id] || id;
 const stamp = (iso) =>
   iso
     ? new Intl.DateTimeFormat("en-PK", {
@@ -90,6 +100,8 @@ async function identity() {
   const data = await api("me");
   user = data.user;
   if (data.subjects?.length) subjects = data.subjects;
+  hec = data.hec ?? null;
+  extraSubjects = data.extendedSubjects || [];
   authReady = true;
 }
 const navItem = (url, label, selected = false) =>
@@ -99,7 +111,8 @@ function navigation(page) {
     ? [
         navItem("", "Dashboard", page === ""),
         navItem("syllabus", "Syllabus", page === "syllabus"),
-        '<a class="navlink" href="/about/">About Us</a>',
+        navItem("prompt", "Prompt Studio", page.startsWith("prompt")),
+        navItem("about", "About Us", page === "about"),
         navItem("profile", "Profile", page === "profile"),
         navItem("history", "History", page === "history"),
         user.admin ? navItem("admin", "Admin", page.startsWith("admin")) : "",
@@ -108,7 +121,8 @@ function navigation(page) {
     : [
         navItem("login", "Sign in", page === "login" || page === ""),
         navItem("syllabus", "Syllabus", page === "syllabus"),
-        '<a class="navlink" href="/about/">About Us</a>',
+        navItem("prompt", "Prompt Studio", page.startsWith("prompt")),
+        navItem("about", "About Us", page === "about"),
       ].join("");
 }
 const btn = (path, label, secondary = false) =>
@@ -117,12 +131,13 @@ const eyebrow = (text) => `<div class="eyebrow">${escaped(text)}</div>`;
 const heading = (title, desc = "", tag = "NSCT Preparation Portal") =>
   `<div class="heading">${eyebrow(tag)}<h1>${escaped(title)}</h1>${desc ? `<p>${escaped(desc)}</p>` : ""}</div>`;
 function subjectTable() {
-  return `<section class="section panel"><div class="bar"><div><div class="eyebrow">Syllabus</div><h2>Subject weights</h2></div><span class="small">Share of a combined paper</span></div><p class="syllabus-note">Practise with 2,500+ questions across ${subjects.length} subject modules. Choose one module or combine several. Each new paper draws and shuffles questions from your selection.</p><div class="subjectlist">${subjects.map((s) => `<div class="subjectrow"><span>${escaped(s.name)}</span><progress value="${Number(s.weight)}" max="100" aria-label="${attr(s.name)} weight"></progress><b>${Number(s.weight)}%</b></div>`).join("")}</div></section>`;
+  return `<section class="section panel"><div class="bar"><div><div class="eyebrow">Topic practice</div><h2>Practice subject weights</h2></div><span class="small">Share of a combined paper</span></div><p class="syllabus-note">Practise with 2,500+ questions across ${subjects.length} subject modules. Choose one module or combine several. Each new paper draws and shuffles questions from your selection.</p><div class="subjectlist">${subjects.map((s) => `<div class="subjectrow"><span>${escaped(s.name)}</span><progress value="${Number(s.weight)}" max="100" aria-label="${attr(s.name)} weight"></progress><b>${Number(s.weight)}%</b></div>`).join("")}</div></section>`;
 }
 function syllabus() {
   main.innerHTML = `<section class="summary syllabus-intro">
     ${eyebrow("Computer Science · 2027")}<h1>Syllabus</h1>
-    <p>Build a paper of 20, 50 or 100 questions. Cover the full syllabus or choose the subjects you want to practise.</p>
+    <p>Use topic practice to pick your subjects, or choose an HEC-format mock for the 2027 paper structure.</p>
+    <div class="actions">${btn("hec","HEC-format mock",true)}${btn("prompt","Prompt Studio",true)}</div>
     </section>
     ${subjectTable()}
     <section class="section panel"><h2>How the proportions work</h2>
@@ -533,7 +548,7 @@ function landing(page) {
           <div id="institution-list" role="listbox" aria-label="Institutions" hidden></div></div>` +
         pass
       : email + pass;
-  main.innerHTML = `<section class="landing"><div class="hero"><div class="hero-copy">${eyebrow("Computer Science · 2027")}<h1>NSCT <em>Preparation</em> Portal</h1><p>Practise by subject or take a full Computer Science mock paper for the National Skills Competency Test.</p></div><div class="deadline"><div class="deadline-date"><span>Preparation target</span><time datetime="${targetDate}">22 January 2027</time></div><p class="countdown-lead">Just</p><div class="countdown" role="timer" aria-label="Time until the preparation target">${["Days", "Hours", "Minutes", "Seconds"].map(label => `<span><b>00</b>${label}</span>`).join("")}</div><p class="countdown-trail">is remaining!</p><p class="countdown-note">Use each practice to prepare for your one exam attempt.</p>${!isRegister && !verify ? '<a class="btn hero-cta" href="#/register">Start now!</a>' : ""}</div></div><div class="panel auth"><h2>${title}</h2><p>${desc}</p><form class="fields" data-form="${verify ? "verify" : isRegister ? "register" : "login"}">${fields}${isRegister ? '<span class="small">Use at least 12 characters for your password.</span>' : ""}<button class="btn" type="submit">${verify ? "Verify and continue" : isRegister ? "Create account" : "Sign in"}</button></form>${verify ? '<p class="switch"><button class="btn alt" data-do="resend">Resend code</button></p>' : ""}<p class="switch">${isRegister || verify ? '<a class="link" href="#/login">Back to sign in</a>' : 'New to the portal? <a class="link" href="#/register">Create an account</a>'}</p>${!verify && !isRegister ? '<a class="small" href="#/verify">Verify an existing registration</a>' : ""}${verify ? "" : '<p><a class="link" href="#/forgot">Forgot password?</a></p>'}${page === "password-updated" ? '<p role="status">Password updated. Sign in with your new password.</p>' : ""}</div></section>${subjectTable()}`;
+  main.innerHTML = `<section class="landing"><div class="hero"><div class="hero-copy">${eyebrow("Computer Science · 2027")}<h1>NSCT <em>Preparation</em> Portal</h1><p>Practise by subject, build a degree-specific mock, and train for Part B prompt writing.</p><div class="actions">${btn("hec","HEC mock",true)}${btn("prompt","Prompt Studio",true)}</div></div><div class="deadline"><div class="deadline-date"><span>Preparation target</span><time datetime="${targetDate}">22 January 2027</time></div><p class="countdown-lead">Just</p><div class="countdown" role="timer" aria-label="Time until the preparation target">${["Days", "Hours", "Minutes", "Seconds"].map(label => `<span><b>00</b>${label}</span>`).join("")}</div><p class="countdown-trail">is remaining!</p><p class="countdown-note">Use each practice to prepare for your one exam attempt.</p>${!isRegister && !verify ? '<a class="btn hero-cta" href="#/register">Start now!</a>' : ""}</div></div><div class="panel auth"><h2>${title}</h2><p>${desc}</p><form class="fields" data-form="${verify ? "verify" : isRegister ? "register" : "login"}">${fields}${isRegister ? '<span class="small">Use at least 12 characters for your password.</span>' : ""}<button class="btn" type="submit">${verify ? "Verify and continue" : isRegister ? "Create account" : "Sign in"}</button></form>${verify ? '<p class="switch"><button class="btn alt" data-do="resend">Resend code</button></p>' : ""}<p class="switch">${isRegister || verify ? '<a class="link" href="#/login">Back to sign in</a>' : 'New to the portal? <a class="link" href="#/register">Create an account</a>'}</p>${!verify && !isRegister ? '<a class="small" href="#/verify">Verify an existing registration</a>' : ""}${verify ? "" : '<p><a class="link" href="#/forgot">Forgot password?</a></p>'}${page === "password-updated" ? '<p role="status">Password updated. Sign in with your new password.</p>' : ""}</div></section>${subjectTable()}`;
   if (isRegister) attachInstitutionSearch(main.querySelector(".institution-search"), api);
   startCountdown();
 }
@@ -542,12 +557,12 @@ function attemptItem(a) {
   const detail = a.completed
     ? `${Number(a.score)} / ${Number(a.size)} correct`
     : `${Number(a.answered)} / ${Number(a.size)} answered`;
-  return `<div class="item"><div><h3>${Number(a.size)}-question ${a.mode === "learn" ? "practice" : "exam"}</h3><div class="small">${escaped(day(a.createdAt))} · ${escaped(detail)}</div></div>${btn((a.completed ? "report/" : "attempt/") + code(a.id), label, true)}</div>`;
+  return `<div class="item"><div><h3>${Number(a.size)}-question ${a.paperType === "hec" ? ("HEC mock · " + escaped(a.programme)) : a.mode === "learn" ? "practice" : "exam"}</h3><div class="small">${escaped(day(a.createdAt))} · ${escaped(detail)}</div></div>${btn((a.completed ? "report/" : "attempt/") + code(a.id), label, true)}</div>`;
 }
 function dashboard(attempts) {
   const completed = attempts.filter((a) => a.completed),
     active = attempts.filter((a) => !a.completed);
-  main.innerHTML = `<section class="summary">${eyebrow("Student dashboard · NSCT 2027")}<h1>Welcome, ${escaped(user.name.split(/\s+/)[0])}.</h1><p>Prepare for Computer Science with a weighted practice paper or a focused subject test.</p><div class="actions">${btn("setup", "Build a practice paper")}</div></section><div class="columns section"><section class="panel"><h2>In progress</h2>${active.length ? active.map(attemptItem).join("") : '<p class="empty">Your unfinished papers will appear here.</p>'}</section><section class="tinted"><h2>Your performance</h2><div class="metrics"><div><b class="metric">${completed.length}</b><span>Completed</span></div><div><b class="metric">${completed.length ? Math.round((100 * completed.reduce((sum, a) => sum + Number(a.score), 0)) / completed.reduce((sum, a) => sum + Number(a.size), 0)) + "%" : "–"}</b><span>Accuracy</span></div></div>${btn("history", "View history", true)}</section></div>${subjectTable()}`;
+  main.innerHTML = `<section class="summary">${eyebrow("Student dashboard · NSCT 2027")}<h1>Welcome, ${escaped(user.name.split(/\s+/)[0])}.</h1><p>Choose a timed HEC-format mock, build a topic paper, or practise writing a prompt.</p><div class="actions">${btn("hec", "HEC-format mock")}${btn("setup", "Build a topic paper", true)}${btn("prompt", "Prompt Studio", true)}</div></section><div class="columns section"><section class="panel"><h2>In progress</h2>${active.length ? active.map(attemptItem).join("") : '<p class="empty">Your unfinished papers will appear here.</p>'}</section><section class="tinted"><h2>Your performance</h2><div class="metrics"><div><b class="metric">${completed.length}</b><span>Completed</span></div><div><b class="metric">${completed.length ? Math.round((100 * completed.reduce((sum, a) => sum + Number(a.score), 0)) / completed.reduce((sum, a) => sum + Number(a.size), 0)) + "%" : "–"}</b><span>Accuracy</span></div></div>${btn("history", "View history", true)}</section></div>${subjectTable()}`;
 }
 function historyPage(attempts) {
   main.innerHTML =
@@ -566,7 +581,7 @@ function setup(preset) {
       "Build a practice paper",
       "Choose the subjects, length and feedback style for this attempt.",
     ) +
-    `<div class="columns"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${subjects.map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Difficulty</legend><div class="choices difficulty-picks">${pick("difficulty", "moderate", "Moderate", true)}${pick("difficulty", "hard", "Hard")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
+    `<div class="actions section">${btn("hec", "Choose an HEC-format mock", true)}</div><div class="columns section"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${[...subjects,...extraSubjects].map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Difficulty</legend><div class="choices difficulty-picks">${pick("difficulty", "moderate", "Moderate", true)}${pick("difficulty", "hard", "Hard")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
   setupChange();
 }
 function setupChange() {
@@ -576,7 +591,7 @@ function setupChange() {
     all = data.get("scope") === "all",
     ids = data.getAll("subject");
   $("#subjects").hidden = all;
-  const selected = subjects.filter((s) => all || ids.includes(s.id));
+  const selected = all ? subjects : [...subjects,...extraSubjects].filter((s) => ids.includes(s.id));
   const weight = selected.reduce((sum, s) => sum + s.weight, 0),
     size = Number(data.get("size")),
     difficulty = data.get("difficulty");
@@ -611,6 +626,68 @@ function setupChange() {
   form.querySelector("[type=submit]").disabled =
     !selected.length || Boolean(shortage);
 }
+function hecSetup() {
+  const programmes = hec?.programmes?.length ? hec.programmes : Object.entries(PROGRAMMES).map(([code,p])=>({code,name:p.name,courses:Object.values(p.topics).map(name=>({name})),available:false}));
+  const first = programmes.find(p=>p.available)?.code;
+  main.innerHTML = `${heading("HEC-format mock", "Choose your degree programme. This is an independent practice simulation.", "NSCT 2027 · Exam practice")}
+    <div class="columns"><form class="panel" data-form="start-hec">
+      <fieldset><legend>Degree programme</legend><div class="hec-degrees"> ${programmes.map(p=>`<label class="hec-degree"><input name="programme" value="${attr(p.code)}" type="radio" required ${!p.available ? "disabled" : p.code===first ? "checked" : ""}><span><strong>${escaped(p.name)} (${escaped(p.code)})</strong><small>${p.courses.map(c=>escaped(c.name)).join(" · ")}</small>${p.available ? "" : '<small>Question bank in preparation</small>'}</span></label>`).join("")}</div></fieldset>
+      <fieldset><legend>Paper format</legend><div class="choices">${pick("paperParts","full","Full mock: Part A + Part B",true)}${pick("paperParts","a","Part A only: HEC-length MCQs")}</div></fieldset>
+      <p class="hint">Each attempt draws a new length from 50 to 70 questions. The timers start when you begin each part.</p>
+      <button class="btn" type="submit" ${first ? "" : "disabled"}>Start Part A</button>
+    </form><aside class="tinted"><h2>What to expect</h2><p><strong>Part A · 120 minutes:</strong> 75% common computing, 25% programme courses. One correct answer per question, no negative marking.</p><p><strong>Part B · 30 minutes:</strong> write a plain-text prompt for a scenario. Your writing receives a separate, unofficial practice score out of 100.</p><p><a href="${HEC_SOURCE}">Read HEC’s official framework</a></p></aside></div>`;
+}
+function beginClock(deadline, element, expired) {
+  clearInterval(clockTimer);
+  if (!Number.isFinite(deadline)) return;
+  const tick = () => {
+    if (!element?.isConnected) return clearInterval(clockTimer);
+    element.textContent = timeLeft(deadline);
+    if (Date.now() >= deadline) { clearInterval(clockTimer); expired?.(); }
+  };
+  clockTimer = setInterval(tick,1000);
+  tick();
+}
+async function transitionAfterA(a) {
+  attemptList = null;
+  activeAttempt = a;
+  reviewFilter = "all";
+  if (fullMock(a) && !readWriting(a.id)?.assessment) go("hec-writing/" + code(a.id));
+  else go("report/" + code(a.id));
+}
+function writingIntro(a, module) {
+  const current = readWriting(a.id);
+  if (current?.assessment) { go("report/" + code(a.id)); return; }
+  if (current?.startedAt) { writingPage(a, module); return; }
+  main.innerHTML = `${heading("Part B: prompt writing", "Read your scenario after starting. Write the prompt you would give an AI assistant, not the solution it should produce.", "NSCT 2027 · Full mock")}
+    <section class="panel hec-hero"><h2>Ready for the final 30 minutes?</h2><p>Use plain text only. HEC gives 300–600 words as a guideline, not a scoring requirement. This practice tool keeps your text in this browser tab and sends nothing to an AI service.</p><div class="actions"><button id="startPartB" type="button" class="btn">Start Part B</button></div></section>`;
+  $("#startPartB").addEventListener("click", () => {
+    saveWriting(a.id,{startedAt:Date.now(),text:""});
+    writingPage(a,module);
+  });
+}
+function writingPage(a, module) {
+  const entry = readWriting(a.id);
+  const scenario = module.pickPromptScenario(a.id);
+  const deadline = entry.startedAt + PART_B_MS;
+  main.innerHTML = `${heading("Part B: prompt writing", "", "Timed mock · 30 minutes")}
+  <section class="panel hec-writing"><div class="between"><h2>${escaped(scenario.title)}</h2><strong id="hecClock" class="hec-time" aria-label="Time remaining"></strong></div>
+  <p>${escaped(scenario.context)}</p><label for="partBText">Write your prompt</label><textarea id="partBText" maxlength="12000" spellcheck="false" autocomplete="off"></textarea>
+  <div class="between"><p id="hecWordCount" class="hint"></p><button class="btn" id="submitPartB" type="button">Submit Part B</button></div></section>`;
+  const input = $("#partBText");
+  const update = () => {entry.text = input.value; $("#hecWordCount").textContent = `${entry.text.trim().split(/\s+/).filter(Boolean).length} words`;saveWriting(a.id,entry);};
+  const finish = () => {
+    if (readWriting(a.id)?.assessment) return;
+    const result = module.assessPrompt(input.value,scenario);
+    saveWriting(a.id,{assessment:result});
+    go("report/" + code(a.id));
+  };
+  input.value=entry.text;
+  input.addEventListener("input",update);
+  $("#submitPartB").addEventListener("click", () => {if(confirm("Submit your prompt and see the practice results?")) finish();});
+  update();
+  beginClock(deadline,$("#hecClock"),finish);
+}
 const qurl = (a, i) => `attempt/${code(a.id)}/${i + 1}`;
 // Historical papers may store the worked solution in several answer slots.
 function explanationNotes(q) {
@@ -635,8 +712,10 @@ function feedback(q) {
 }
 function exam(a, index) {
   activeQuestion = index;
-  const q = a.questions[index],
-    locked = a.mode === "learn" && q.choice !== null;
+  const q = a.questions[index], isHec = a.paperType === "hec",
+    deadline = Date.parse(a.deadlineAt || a.createdAt) + (a.deadlineAt ? 0 : PART_A_MS),
+    timedOut = isHec && Number.isFinite(deadline) && Date.now() >= deadline,
+    locked = timedOut || (a.mode === "learn" && q.choice !== null);
   const answerStatus = locked
     ? "Answer saved and locked"
     : q.choice !== null
@@ -644,7 +723,7 @@ function exam(a, index) {
       : a.mode === "learn"
         ? "Select an option to lock your answer."
         : "Select an option. You can revise it before submitting.";
-  main.innerHTML = `<div class="bar heading"><div>${eyebrow(modeName(a.mode))}<h1>Practice paper</h1></div>${btn("", "Save & return", true)}</div><div class="exam-grid"><section class="panel"><div class="between"><b>Question ${index + 1} of ${a.size}</b><span class="small">${escaped(subjectName(q.subject))}</span></div><h2 class="question">${escaped(q.stem)}</h2><p class="hint">${answerStatus}</p><div class="opts">${q.options
+  main.innerHTML = `<div class="bar heading"><div>${eyebrow(isHec ? "HEC-format mock · " + a.programme : modeName(a.mode))}<h1>${isHec ? "Part A: Multiple-choice questions" : "Practice paper"}</h1>${isHec ? '<p id="hecClock" class="hec-time" aria-label="Time remaining"></p>' : ""}</div>${btn("", "Save & return", true)}</div><div class="exam-grid"><section class="panel"><div class="between"><b>Question ${index + 1} of ${a.size}</b><span class="small">${isHec ? (q.section === "domain" ? "Section II · " : "Section I · ") : ""}${escaped(subjectName(q.subject,isHec))}</span></div><h2 class="question">${escaped(q.stem)}</h2><p class="hint">${answerStatus}</p><div class="opts">${q.options
     .map((option, i) => {
       const cls =
         locked && q.correct === i
@@ -658,7 +737,16 @@ function exam(a, index) {
     })
     .join(
       "",
-    )}</div>${feedback(q)}<div class="actions examnav">${index > 0 ? btn(qurl(a, index - 1), "Previous", true) : ""}${index + 1 < a.size ? btn(qurl(a, index + 1), "Next question") : ""}${a.answered === a.size ? '<button class="btn" data-do="finish">Submit paper</button>' : ""}</div></section><aside class="tinted"><h2>Question map</h2><p class="hint">${Number(a.answered)} of ${Number(a.size)} answered</p><progress max="${a.size}" value="${a.answered}" aria-label="Questions answered"></progress><div class="map">${a.questions.map((item, i) => `<a href="#/${qurl(a, i)}" class="${item.choice !== null ? "done" : ""}" ${i === index ? 'aria-current="step"' : ""} aria-label="Question ${i + 1}, ${item.choice !== null ? "answered" : "unanswered"}">${i + 1}</a>`).join("")}</div>${a.answered < a.size ? '<p class="small">Answer every question to submit the paper.</p>' : ""}</aside></div>`;
+    )}</div>${feedback(q)}<div class="actions examnav">${index > 0 ? btn(qurl(a, index - 1), "Previous", true) : ""}${index + 1 < a.size ? btn(qurl(a, index + 1), "Next question") : ""}${isHec || a.answered === a.size ? `<button class="btn" data-do="finish">${isHec ? "Submit Part A" : "Submit paper"}</button>` : ""}</div></section><aside class="tinted"><h2>Question map</h2><p class="hint">${Number(a.answered)} of ${Number(a.size)} answered</p><progress max="${a.size}" value="${a.answered}" aria-label="Questions answered"></progress><div class="map">${a.questions.map((item, i) => `<a href="#/${qurl(a, i)}" class="${item.choice !== null ? "done" : ""}" ${i === index ? 'aria-current="step"' : ""} aria-label="Question ${i + 1}, ${item.choice !== null ? "answered" : "unanswered"}">${i + 1}</a>`).join("")}</div>${a.answered < a.size ? (isHec ? '<p class="small">Unanswered questions count as zero. There is no deduction for a wrong answer.</p>' : '<p class="small">Answer every question to submit the paper.</p>') : ""}</aside></div>`;
+  if (isHec) beginClock(deadline,$("#hecClock"), () => {
+    if (expirySubmission === a.id) return;
+    expirySubmission=a.id;
+    for (const option of main.querySelectorAll("[data-choice]")) option.disabled=true;
+    setTimeout(() => {
+      if (activeAttempt?.id !== a.id || activeAttempt.completed || route()[0] !== "attempt") return;
+      run(async () => transitionAfterA((await api("finish",{id:a.id})).attempt)).finally(()=>{expirySubmission=null;});
+    }, 150);
+  });
 }
 function report(a, adminView = false) {
   const by = new Map();
@@ -796,6 +884,23 @@ async function render() {
   const [page, id, n] = route();
   warn("");
   try {
+    if (closeStudio) {closeStudio();closeStudio=null;}
+    clearInterval(clockTimer);
+    if (["about","prompt","prompt-practice"].includes(page)) {
+      navigation(page);
+      const identityUpdate = authReady ? Promise.resolve() : identity().then(() => { if(turn===revision) navigation(page); }).catch(()=>{});
+      if (page === "about") {
+        const content = await prepareAbout();
+        if(turn===revision) mountAbout(main,content);
+      } else {
+        const module = await studio();
+        if(turn!==revision) return;
+        main.innerHTML = `${heading("Prompt Studio","Build an example step by step, or write your own prompt against the clock.","NSCT 2027 · Part B practice")}<div class="actions section">${btn("prompt","Learn with blocks",page==="prompt-practice")}${btn("prompt-practice","Timed writing practice",page==="prompt")}</div><div class="section" id="promptStudio"></div>`;
+        closeStudio = module.mountPromptStudio($("#promptStudio"),{mode:page==="prompt-practice" ? "practice" : "train"});
+      }
+      void identityUpdate;
+      return;
+    }
     if (!authReady) await identity();
     if (turn !== revision) return;
     navigation(page);
@@ -804,12 +909,14 @@ async function render() {
       return;
     }
     if (!user) {
+      if (page === "hec") { main.innerHTML = heading("HEC-format mock", "Sign in to save your timed mock and results.") + btn("login","Sign in") + " " + btn("register","Create an account",true); return; }
       if (["forgot", "reset-code", "new-password"].includes(page)) { recoveryPage(page); return; }
       landing(page);
       return;
     }
-    if (page !== "attempt" && page !== "report") activeAttempt = null;
+    if (!["attempt","report","hec-writing"].includes(page)) activeAttempt = null;
     if (page === "profile") { profilePage(); return; }
+    if (page === "hec") { hecSetup(); return; }
     if (page === "setup") {
       setup(id);
       return;
@@ -840,7 +947,7 @@ async function render() {
       if (turn === revision) administrator(data);
       return;
     }
-    if ((page === "attempt" || page === "report") && id) {
+    if (["attempt","report","hec-writing"].includes(page) && id) {
       const a =
         activeAttempt?.id === id && !activeAttempt.studentId
           ? activeAttempt
@@ -848,9 +955,24 @@ async function render() {
       if (turn !== revision) return;
       activeAttempt = a;
       if (a.completed) {
+        if (fullMock(a) && !readWriting(a.id)?.assessment) {
+          if (page !== "hec-writing") history.replaceState(null,"","#/hec-writing/" + code(id));
+          const module = await studio();
+          if (turn === revision) writingIntro(a,module);
+          return;
+        }
         if (page !== "report")
           history.replaceState(null, "", "#/report/" + code(id));
         report(a);
+        if (a.paperType === "hec") {
+          const module = await studio();
+          if (turn === revision) {
+            const assessment=readWriting(a.id)?.assessment;
+            const sections=a.sections || [];
+            const summary=sections.map(x=>`<div><strong>${escaped(x.label)}</strong>${Number(x.score)} / ${Number(x.count)}</div>`).join("");
+            main.querySelector(".summary").insertAdjacentHTML("afterend",`<section class="panel section"><h2>HEC mock scores</h2><div class="hec-results">${summary}<div><strong>Part B · prompt writing</strong>${assessment ? Number(assessment.score) + " / 100 (practice)" : "Not attempted"}</div></div></section>${assessment ? `<section class="section ps-studio">${module.renderPromptAssessment(assessment)}</section>` : ""}`);
+          }
+        }
       } else {
         const firstOpen = a.questions.findIndex((q) => q.choice === null),
           asked = Number(n);
@@ -867,7 +989,8 @@ async function render() {
       }
       return;
     }
-    const { attempts } = await api("list");
+    const { attempts } = attemptList || await api("list");
+    if (turn === revision) attemptList = { attempts };
     if (turn !== revision) return;
     if (page === "history") historyPage(attempts);
     else {
@@ -923,6 +1046,13 @@ document.addEventListener("submit", (event) => {
     values = Object.fromEntries(data);
   const action = form.dataset.form;
   run(async () => {
+    if (action === "start-hec") {
+      const result=await api("start",{paperType:"hec",programme:values.programme,includeWriting:values.paperParts==="full"});
+      activeAttempt=result.attempt;
+      attemptList=null;
+      go(qurl(activeAttempt,0));
+      return;
+    }
     if (action === "start") {
       const result = await api("start", {
           size: Number(values.size),
@@ -934,6 +1064,7 @@ document.addEventListener("submit", (event) => {
             : data.getAll("subject"),
       });
       activeAttempt = result.attempt;
+      attemptList = null;
       go(qurl(activeAttempt, 0));
       return;
     }
@@ -953,6 +1084,7 @@ document.addEventListener("submit", (event) => {
       go("verify");
       return;
     }
+    attemptList=null;
     await identity();
     pendingEmail = "";
     if (location.hash === "#/") await render();
@@ -988,6 +1120,7 @@ document.addEventListener("click", (event) => {
     render();
     return;
   }
+  if (choice === undefined && toggle === undefined && !action) return;
   run(async () => {
     if (choice !== undefined) {
       const i = activeQuestion,
@@ -998,6 +1131,7 @@ document.addEventListener("click", (event) => {
         index: i,
         choice: Number(choice),
       });
+      attemptList=null;
       if (activeAttempt?.id === id && !activeAttempt.studentId) activeAttempt = attempt;
       if (turn === revision) exam(attempt, i);
       else if (route()[0] === "attempt" && route()[1] === id) await render();
@@ -1009,6 +1143,7 @@ document.addEventListener("click", (event) => {
       if ($("#bankResults")) bankResults();
     } else if (action === "logout") {
       await api("logout");
+      attemptList=null;
       user = null;
       activeAttempt = null;
       adminData = null;
@@ -1023,11 +1158,10 @@ document.addEventListener("click", (event) => {
       pendingEmail = email.value;
       warn("Check your inbox for your verification code.");
     } else if (action === "finish") {
-      if (!confirm("Submit this paper and see your final report?")) return;
+      const isHec=activeAttempt.paperType==="hec";
+      if (!confirm(isHec ? "Submit Part A? You cannot change these answers afterwards." : "Submit this paper and see your final report?")) return;
       const { attempt } = await api("finish", { id: activeAttempt.id });
-      activeAttempt = attempt;
-      reviewFilter = "all";
-      go("report/" + code(attempt.id));
+      await transitionAfterA(attempt);
     }
   }, el);
 });
@@ -1093,11 +1227,13 @@ window.addEventListener("pageshow", (event) => {
     authReady = false;
     activeAttempt = null;
     adminData = null;
+    attemptList = null;
     render();
   }
 });
 document.body.classList.add("booting");
 render();
+if (typeof requestIdleCallback === "function") requestIdleCallback(() => prepareAbout().catch(() => {}));
 
 document.querySelector(".skip").addEventListener("click", (event) => {
   event.preventDefault();

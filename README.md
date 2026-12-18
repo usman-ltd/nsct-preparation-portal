@@ -42,6 +42,14 @@ Never copy .local, .env files, service keys or database dumps into published ass
 - There are 2,506 active questions. Among 7,518 distractors, 3,576 use the shared worked rationale. The remaining distractors have additional option-specific feedback or comparisons.
 - data/import-report.json identifies source exclusions. The import keeps the original question source and separates original keys from explanatory material. A four-choice answer key is available to the client only after the relevant feedback becomes available in the account-based portal.
 
+## NSCT 2027 practice
+
+The independent HEC-format mock lets students select any of the ten degree programmes in HEC's published 2027 blueprint. Part A draws 50–70 MCQs in course blocks, rounding the 75% common / 25% programme-specific target to whole questions. It has a two-hour deadline and no negative marks. The full mock adds a separate 30-minute plain-text Part B. Read the [official HEC specification](https://www.hec.gov.pk/english/HECAnnouncements/Documents/NSCT/NSCT%202027%20-%20%20Framework%2C%20Design%20and%20Specification.pdf#page=6) for the complete exam rules.
+
+Prompt Studio is available without signing in: edit building blocks, adapt a worked example, or take standalone timed practice. Part B scoring is a local, rules-based estimate of rubric coverage, not an official grade or a judgment of technical correctness. Part B text stays in the current browser tab; Part A is saved to the student account. The practice mock uses original and previously available questions and does not reproduce official papers or guarantee HEC's exact cognitive-level mix.
+
+`data/hec-authored.json` contains the added practice bank, with original questions and clearly marked, computed calculation variants. `node scripts/hec-calculation-practice.mjs` reproduces the calculation inputs. The paper builder limits an HEC mock to one question from each such variant family and screens for conspicuous correct-answer length.
+
 ## Verification
 
 Run `npm run check` and `npm test`. The database integration tests use isolated, in-memory PostgreSQL and a captured verification email. They do not require production credentials.

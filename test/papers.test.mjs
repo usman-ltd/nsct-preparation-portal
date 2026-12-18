@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import bank from '../data/bank.json' with {type:'json'};
+import {fairHecOptions} from '../server/hec-paper.mjs';
 import {subjects,generate,quota,present,record,balancedOptions} from '../server/papers.mjs';
 
 test('HEC quotas, shuffled answer mapping and fairness across selected papers',()=>{
   assert.deepEqual(quota(100,subjects).map(q=>q.count),[20,10,10,10,10,10,10,10,5,5]);
   assert.deepEqual(quota(50,subjects).map(q=>q.count),[10,5,5,5,5,5,5,5,3,2]);
-  const pool=bank.filter(q=>q.subject==='db'), usage={};
+  const pool=bank.filter(q=>q.subject==='db' && fairHecOptions(q)), usage={};
   const lookup=new Map(pool.map(q=>[q.id,q]));
   for(let n=0;n<Math.ceil(pool.length/20)+2;n++){
     const paper=generate({subjects:['db'],mode:'learn',size:20},bank,usage);

@@ -131,5 +131,26 @@ test('verified accounts, enforced ownership, persistence, admin controls and log
     assert.equal((await one('me')).user,null);
     assert.equal((await recovery('login',{email:owner.email,password:newPassword})).status,401);
     assert.equal((await recovery('login',{email:owner.email,password:finalPassword})).status,200);
+    const hecMe=await recovery('me');
+    assert(hecMe.hec.programmes.find(p=>p.code==='CS').available);
+    const started=await recovery('start',{paperType:'hec',programme:'CS',size:60,includeWriting:false});
+    assert.equal(started.status,200,JSON.stringify(started));
+    const mockId=started.attempt.id;
+    assert.equal(started.attempt.questions.length,60);
+    assert.equal(started.attempt.sections[1].count,15);
+    assert.equal(started.attempt.includeWriting,false);
+    assert(started.attempt.questions.every(q=>!Object.hasOwn(q,'correct')));
+    assert.equal((await two('get',{id:mockId})).status,404);
+    assert.equal((await recovery('answer',{id:mockId,index:0,choice:0})).status,200);
+    await sql`UPDATE attempts SET state=jsonb_set(state,'{deadlineAt}',to_jsonb(${'2000-01-01T00:00:00.000Z'}::text)) WHERE id=${mockId}`;
+    assert.equal((await recovery('answer',{id:mockId,index:1,choice:0})).status,409);
+    const mockResult=await recovery('finish',{id:mockId});
+    assert.equal(mockResult.status,200);
+    assert.equal(mockResult.attempt.answered,1);
+    assert(mockResult.attempt.questions.every(q=>Object.hasOwn(q,'correct')));
+    const mockHistory=(await recovery('list')).attempts.find(v=>v.id===mockId);
+    assert.equal(mockHistory.paperType,'hec');
+    assert.equal(mockHistory.includeWriting,false);
+    assert.equal(mockHistory.sections[1].score,0);
   } finally {await db.close();}
 });

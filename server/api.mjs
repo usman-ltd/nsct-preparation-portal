@@ -1,5 +1,7 @@
 import {subjects,generate,present,summary,record,RequestError,balancedOptions} from './papers.mjs';
 import {authenticate,authRoute,withSessionRenewal} from './auth.mjs';
+import {fairHecOptions,hecMetadata,practiceExtensions} from './hec-paper.mjs';
+import authoredHecBank from '../data/hec-authored.json' with {type:'json'};
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const authActions = new Set(['register','verify','resend','login','logout','saveProfile','changePassword','forgotPassword','verifyReset','resetPassword']);
@@ -34,7 +36,29 @@ async function attemptAction(action,body,user,sql) {
   throw new RequestError(409,'Your paper changed on another device. Reload and retry.');
 }
 
-export function makeHandler({sql,bank,handleAuth=authRoute}) {
+const subjectCounts=(available,defs)=>defs.map(s=>({...s,
+  count:available.filter(q=>q.subject===s.id && fairHecOptions(q)).length,
+  hardCount:available.filter(q=>q.subject===s.id && fairHecOptions(q) && balancedOptions(q)).length}));
+const extensionSubjects=practiceExtensions.filter(s=>!subjects.some(base=>base.id===s.id));
+
+export function makeHandler({sql,bank,hecBank=authoredHecBank,handleAuth=authRoute}) {
+  const questionBank=[...bank,...hecBank];
+  let cachedMetadata, cachedDisableSignature;
+  function paperMetadata(disabled) {
+    const signature=[...disabled].sort().join('|');
+    if (cachedMetadata && signature===cachedDisableSignature) return cachedMetadata;
+    const available=questionBank.filter(q=>!disabled.has(q.id));
+    cachedDisableSignature=signature;
+    cachedMetadata={
+      available,
+      publicData:{
+        subjects:subjectCounts(available,subjects),
+        extendedSubjects:subjectCounts(available,extensionSubjects).filter(s=>s.count>0),
+        hec:hecMetadata(available),
+      },
+    };
+    return cachedMetadata;
+  }
   return async function handle(req,context={}) {
     try {
       if (req.method!=='POST') return json({error:'Use POST.'},405);
@@ -65,16 +89,13 @@ export function makeHandler({sql,bank,handleAuth=authRoute}) {
         if (action==='admin' && !user.admin) return json({error:'Administrator access required.'},403);
         const overrides=await sql`SELECT question_id FROM question_overrides WHERE disabled`;
         const disabled=new Set(overrides.map(r=>r.question_id));
-        const available=bank.filter(q=>!disabled.has(q.id));
-        if (action==='me') return respond({user,subjects:subjects.map(s=>({...s,
-          count:available.filter(q=>q.subject===s.id).length,
-          hardCount:available.filter(q=>q.subject===s.id && balancedOptions(q)).length}))});
-        if (action==='start') return respond({attempt:await start(body,available,user,sql)});
+        if (action==='me') return respond({user,...paperMetadata(disabled).publicData});
+        if (action==='start') return respond({attempt:await start(body,paperMetadata(disabled).available,user,sql)});
         const students=await sql`SELECT u.id,u.name,u.email,u.institution,count(a.id)::int AS attempts,
           activity.last_seen_at AS "lastActiveAt" FROM users u LEFT JOIN attempts a ON a.user_id=u.id
           LEFT JOIN student_activity activity ON activity.user_id=u.id GROUP BY u.id,activity.last_seen_at ORDER BY u.name,u.email`;
         return respond({students,totalStudents:students.length,totalAttempts:students.reduce((n,s)=>n+s.attempts,0),
-          questions:bank.map(({id,stem,subject})=>({id,stem,subject,disabled:disabled.has(id)}))});
+          questions:questionBank.map(({id,stem,subject})=>({id,stem,subject,disabled:disabled.has(id)}))});
       }
       if (!user) return json({error:'Please sign in.'},401);
       if (action==='adminStudent' || action==='adminAttempt') {
@@ -97,7 +118,7 @@ export function makeHandler({sql,bank,handleAuth=authRoute}) {
       if (['answer','get','finish'].includes(action)) return respond({attempt:await attemptAction(action,body,user,sql)});
       if (action==='toggle') {
         if (!user.admin) return json({error:'Administrator access required.'},403);
-        if (!bank.some(q=>q.id===body.id) || typeof body.disabled!=='boolean') return json({error:'Invalid question or status.'},400);
+        if (!questionBank.some(q=>q.id===body.id) || typeof body.disabled!=='boolean') return json({error:'Invalid question or status.'},400);
         await sql`INSERT INTO question_overrides (question_id,disabled) VALUES (${body.id},${body.disabled})
           ON CONFLICT (question_id) DO UPDATE SET disabled=excluded.disabled`;
         return respond({ok:true});

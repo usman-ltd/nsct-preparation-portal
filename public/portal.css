@@ -993,7 +993,7 @@ details p {
 .hero-copy, .hero .deadline { position: relative; z-index: 1; }
 .difficulty-picks .pick { min-width: 7.5rem; }
 .boot-screen { min-height: 16rem; display: grid; place-items: center; font-weight: 600; }
-.booting #nav { visibility: hidden; }
+
 .booting #main { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -1004,3 +1004,20 @@ details p {
   .countdown span { font-size: .72rem; }
   .countdown b { font-size: clamp(1.3rem, 7vw, 1.7rem); }
 }
+
+/* NSCT 2027 practice routes */
+.hec-hero { display:grid; gap:.55rem; }
+.hec-hero p { max-width:68ch; }
+.hec-degrees { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin:.6rem 0 1rem; }
+.hec-degree { display:flex; gap:.65rem; align-items:flex-start; border:1px solid var(--line,#dbe4ea); border-radius:.8rem; padding:.8rem; cursor:pointer; }
+.hec-degree:focus-within { outline:2px solid #207487; outline-offset:2px; }
+.hec-degree:has(:checked) { border-color:#207487; background:#eaf4f5; }
+.hec-degree small { display:block; margin-top:.15rem; }
+.hec-time { font-variant-numeric:tabular-nums; white-space:nowrap; }
+.hec-writing textarea { width:100%; min-height:13rem; resize:vertical; box-sizing:border-box; padding:.75rem; font:inherit; }
+.hec-results { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
+.hec-results > div { padding:.65rem; border:1px solid var(--line,#dbe4ea); border-radius:.65rem; }
+.hec-results strong { display:block; }
+.hec-progress { min-height:1.5rem; }
+@media (max-width:560px) { .hec-degrees,.hec-results { grid-template-columns:1fr; } }
+@media (prefers-reduced-motion:reduce) { .navlink,.option,.btn { transition:none; } }

@@ -1,0 +1,10 @@
+.about .team { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.about .team > li:first-child { grid-column: 1 / -1; justify-self: center; width: min(20rem, 100%); }
+@media (max-width: 650px) {
+  .about .team { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .about .team > li:last-child { grid-column: 1 / -1; justify-self: center; width: min(20rem, 100%); }
+}
+@media (max-width: 380px) {
+  .about .team { grid-template-columns: 1fr; }
+  .about .team > li { justify-self: center; width: min(20rem, 100%); }
+}
