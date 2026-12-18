@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import {displayQuestionStem,questionStemKey} from './question-text.mjs';
 import {hecFormat,hecCore,hecProgrammes,hecPlan,hecPools,practiceExtensions,fairHecOptions,questionFamily,independentCount} from './hec-paper.mjs';
 
 export const subjects = [
@@ -43,17 +44,23 @@ const makeQuestion = (q,subject,section) => {
     explanations:order.map(i=>q.explanations[i]),choice:null,...(section ? {section} : {})};
 };
 
-function uniqueFirst(pool,count,usage,{fallback=false,seen=new Set()}={}) {
+function uniqueFirst(pool,count,usage,seen=new Set()) {
+  if (!count) return [];
   const ranked=shuffle(pool).sort((a,b)=>(usage[a.id] || 0)-(usage[b.id] || 0));
-  const selected=[],dropped=[];
+  const selected=[];
   for (const q of ranked) {
-    const key=questionFamily(q);
-    if (seen.has(key)) { dropped.push(q); continue; }
+    const keys=[questionFamily(q),'stem:'+questionStemKey(q.stem)];
+    if (keys.some(key=>seen.has(key))) continue;
     selected.push(q);
-    seen.add(key);
-    if (selected.length===count) return selected;
+    keys.forEach(key=>seen.add(key));
+    if (selected.length===count) break;
   }
-  return fallback ? [...selected,...dropped.slice(0,count-selected.length)] : selected;
+  return selected;
+}
+
+export function topicQuestionPool(bank,subject,difficulty='moderate') {
+  return uniqueFirst(bank.filter(q=>q.subject===subject && fairHecOptions(q)
+    && (difficulty==='moderate' || balancedOptions(q))),Infinity,{});
 }
 
 function generateHec(body,bank,usage) {
@@ -72,7 +79,9 @@ function generateHec(body,bank,usage) {
   const questions=[];
   const seen=new Set();
   for (const section of sections) for (const {id,count} of section.courses) {
-    for (const q of uniqueFirst(pools.get(id),count,usage,{seen})) {
+    const selected=uniqueFirst(pools.get(id),count,usage,seen);
+    if(selected.length!==count)throw new RequestError(422,'There are not enough distinct questions for this mock length.');
+    for (const q of selected) {
       questions.push(makeQuestion(q,id,section.id));
       usage[q.id]=(usage[q.id] || 0)+1;
     }
@@ -88,7 +97,7 @@ export function generate(body,bank,usage) {
   if (body.paperType!==undefined && body.paperType!=='practice') throw new RequestError(400,'Choose an available paper format.');
   const {mode,size} = body;
   const difficulty=body.difficulty || 'moderate';
-  if (!['exam','learn'].includes(mode) || ![20,50,100].includes(size)) throw new RequestError(400,'Choose an available paper length and feedback mode.');
+  if (!['exam','learn'].includes(mode) || ![10,20,50,100].includes(size)) throw new RequestError(400,'Choose an available paper length and feedback mode.');
   if (!['moderate','hard'].includes(difficulty)) throw new RequestError(400,'Choose a difficulty.');
   if (!Array.isArray(body.subjects) || !body.subjects.length || body.subjects.some(id => !practiceSubjects.some(s => s.id===id))) throw new RequestError(400,'Choose at least one available subject.');
   const selected = practiceSubjects.filter(s => body.subjects.includes(s.id));
@@ -96,10 +105,11 @@ export function generate(body,bank,usage) {
   const seen = new Set();
   const plan=quota(size,selected).map(s=>({...s,pool:bank.filter(q=>q.subject===s.id &&
     fairHecOptions(q) && (difficulty==='moderate' || balancedOptions(q)))}));
-  if (plan.some(({count,pool})=>pool.length<count)) throw new RequestError(422,'The selected subjects have too few available questions for that length.');
   for (const {id,count,pool} of plan) {
     if (!count) continue;
-    for (const q of uniqueFirst(pool,count,usage,{fallback:true,seen})) {
+    const chosen=uniqueFirst(pool,count,usage,seen);
+    if(chosen.length!==count)throw new RequestError(422,'The selected subjects have too few distinct questions for that length.');
+    for (const q of chosen) {
       questions.push(makeQuestion(q,id));
       usage[q.id] = (usage[q.id] || 0)+1;
     }
@@ -120,25 +130,10 @@ export function summary(a) {
   return {id:a.id,mode:a.mode,difficulty:a.difficulty || 'moderate',size:a.size,answered,score,completed:a.completed,createdAt:a.createdAt,updatedAt:a.updatedAt || a.createdAt,completedAt:a.completedAt || null,subjects:a.subjects,...details};
 }
 
-const formatLabels = new Set([
-  "calculation", "calculation / logic", "calculation / stats", "calculation/comparison",
-  "calculation/logic", "calculation/math", "code error / debugging", "code error / logic",
-  "code output", "code output / bitwise", "code output / logic", "code output / regex",
-  "code-analysis", "code-logic / data", "code-logic / markdown", "code-logic / sql", "code-math",
-  "code-tracing", "code-tracing / c++", "code-tracing / calculation", "code-tracing / java",
-  "code-tracing / java logic", "code-tracing / logic", "code/console logic", "code/data tracing",
-  "code/logic", "code/logic tracing", "comparison", "conceptual", "debugging",
-  "debugging / casting", "debugging / error analysis", "debugging / logic", "debugging / regex",
-  "debugging / scenario", "debugging/analysis", "diagram/visual interpretation",
-  "logic/calculation", "logic/schema", "mathematical", "notation-tracing", "scenario based",
-  "scenario-based", "technique",
-]);
-
 export function present(a) {
   return {...summary(a),questions:a.questions.map(({subject,stem,options,choice,correct,explanations,section}) => {
     // The imported bank labels question formats before the actual prompt.
-    const prompt = stem.replace(/^\s*\(([^)]+)\)\s*/, (prefix, label) =>
-      formatLabels.has(label.trim().toLowerCase()) ? '' : prefix);
+    const prompt = displayQuestionStem(stem);
     const row = {subject,stem:prompt,options,choice,...(section ? {section} : {})};
     return a.completed || (a.mode==='learn' && choice!==null) ? {...row,correct,explanations} : row;
   })};

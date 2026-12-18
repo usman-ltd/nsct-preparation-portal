@@ -1,0 +1,137 @@
+{
+  "removed": [
+    "dsa-149",
+    "db-133",
+    "net-072"
+  ],
+  "corrections": {
+    "prog-029": {
+      "stem": "(Code-Tracing) In C++, what numeric value is stored in result?\nint x = 10;\nfloat y = 4.0f;\nauto result = x / y;",
+      "options": [
+        "2",
+        "0.4",
+        "2.5",
+        "40.0"
+      ],
+      "correct": 2,
+      "explanations": [
+        "C++ converts x to float because y is a float. 10.0 / 4.0 equals 2.5, and auto deduces float.",
+        "C++ converts x to float because y is a float. 10.0 / 4.0 equals 2.5, and auto deduces float.",
+        "C++ converts x to float because y is a float. 10.0 / 4.0 equals 2.5, and auto deduces float.",
+        "C++ converts x to float because y is a float. 10.0 / 4.0 equals 2.5, and auto deduces float."
+      ]
+    },
+    "prog-133": {
+      "stem": "(Code-Tracing) What does this Java program print?\nclass Parent {\n  void show() { System.out.println(\"Parent\"); }\n}\nclass Child extends Parent {\n  @Override void show() { System.out.println(\"Child\"); }\n}\nclass Main {\n  public static void main(String[] args) {\n    Parent obj = new Child();\n    obj.show();\n  }\n}",
+      "options": [
+        "Parent",
+        "Child",
+        "ParentChild",
+        "Neither"
+      ],
+      "correct": 1,
+      "explanations": [
+        "The declared type is Parent but the object is a Child. Java dispatches to the overridden Child.show() method at runtime.",
+        "The declared type is Parent but the object is a Child. Java dispatches to the overridden Child.show() method at runtime.",
+        "The declared type is Parent but the object is a Child. Java dispatches to the overridden Child.show() method at runtime.",
+        "The declared type is Parent but the object is a Child. Java dispatches to the overridden Child.show() method at runtime."
+      ]
+    },
+    "ps-092": {
+      "stem": "(Debugging / Casting) What does this Java snippet print when run inside a method?\nint a = 5;\nint b = 2;\nfloat result = a / b;\nSystem.out.println(result);",
+      "options": [
+        "2.5",
+        "2.0",
+        "0.0",
+        "Compilation error"
+      ],
+      "correct": 1,
+      "explanations": [
+        "Both operands are int: 5 / 2 evaluates to the integer 2. Assignment converts it to float, and Java prints 2.0.",
+        "Both operands are int: 5 / 2 evaluates to the integer 2. Assignment converts it to float, and Java prints 2.0.",
+        "Both operands are int: 5 / 2 evaluates to the integer 2. Assignment converts it to float, and Java prints 2.0.",
+        "Both operands are int: 5 / 2 evaluates to the integer 2. Assignment converts it to float, and Java prints 2.0."
+      ]
+    },
+    "ps-144": {
+      "stem": "(Code Output / Logic) Binary search starts with low = 0 and high = 9 (inclusive) on [2, 5, 8, 12, 16, 23, 38, 56, 72, 91] to find 23. It sets mid = floor((low + high) / 2). What is the value at mid in the first iteration?",
+      "options": [
+        "12",
+        "16",
+        "23",
+        "38"
+      ],
+      "correct": 1,
+      "explanations": [
+        "mid = floor((0 + 9) / 2) = 4. The zero-based element at index 4 is 16.",
+        "mid = floor((0 + 9) / 2) = 4. The zero-based element at index 4 is 16.",
+        "mid = floor((0 + 9) / 2) = 4. The zero-based element at index 4 is 16.",
+        "mid = floor((0 + 9) / 2) = 4. The zero-based element at index 4 is 16."
+      ]
+    },
+    "ps-180": {
+      "stem": "(Calculation) In a given month, each of two redundant servers has a 95% probability of staying up for the entire month. Their failures are independent. What is the probability that both servers experience at least one failure during the month?",
+      "options": [
+        "5%",
+        "10%",
+        "0.25%",
+        "2.5%"
+      ],
+      "correct": 2,
+      "explanations": [
+        "Each server has a 5% failure probability. Independence gives 0.05 × 0.05 = 0.0025 = 0.25%, whether or not those failures occur at the same instant.",
+        "Each server has a 5% failure probability. Independence gives 0.05 × 0.05 = 0.0025 = 0.25%, whether or not those failures occur at the same instant.",
+        "Each server has a 5% failure probability. Independence gives 0.05 × 0.05 = 0.0025 = 0.25%, whether or not those failures occur at the same instant.",
+        "Each server has a 5% failure probability. Independence gives 0.05 × 0.05 = 0.0025 = 0.25%, whether or not those failures occur at the same instant."
+      ]
+    },
+    "prog-093": {
+      "stem": "(Code-Tracing) What appears on the output line in Python 3?\nprint(\"Apple\", end=\"-\")\nprint(\"Orange\")",
+      "options": [
+        "Apple Orange",
+        "AppleOrange",
+        "Apple-Orange",
+        "Apple - Orange"
+      ],
+      "correct": 2,
+      "explanations": [
+        "The first call ends with a hyphen instead of a newline; the second prints Orange and a newline. The line reads Apple-Orange.",
+        "The first call ends with a hyphen instead of a newline; the second prints Orange and a newline. The line reads Apple-Orange.",
+        "The first call ends with a hyphen instead of a newline; the second prints Orange and a newline. The line reads Apple-Orange.",
+        "The first call ends with a hyphen instead of a newline; the second prints Orange and a newline. The line reads Apple-Orange."
+      ]
+    },
+    "dsa-014": {
+      "stem": "(Calculation) Assume an algorithm's runtime is proportional to n² over this input range, with no fixed overhead. It takes 0.1 seconds for 1,000 items. How long will it take for 10,000 items under the same conditions?",
+      "options": [
+        "1 second",
+        "10 seconds",
+        "100 seconds",
+        "0.2 seconds"
+      ],
+      "correct": 1,
+      "explanations": [
+        "Input size increases by 10, so the stated model multiplies time by 10² = 100, giving 10 seconds. A Big-O bound alone would not determine an exact time.",
+        "Input size increases by 10, so the stated model multiplies time by 10² = 100, giving 10 seconds. A Big-O bound alone would not determine an exact time.",
+        "Input size increases by 10, so the stated model multiplies time by 10² = 100, giving 10 seconds. A Big-O bound alone would not determine an exact time.",
+        "Input size increases by 10, so the stated model multiplies time by 10² = 100, giving 10 seconds. A Big-O bound alone would not determine an exact time."
+      ]
+    },
+    "dsa-145": {
+      "stem": "(Scenario-Based) You model processes and resources with a resource-allocation graph. Each resource type has exactly one instance. Which graph condition establishes that a deadlock exists?",
+      "options": [
+        "The graph is disconnected.",
+        "There are more edges than vertices.",
+        "There is a cycle in the graph.",
+        "All nodes have a degree of 1."
+      ],
+      "correct": 2,
+      "explanations": [
+        "With one instance of each resource type, each process in the directed cycle waits for a resource held by the next one. With multiple instances, a cycle does not by itself prove deadlock.",
+        "With one instance of each resource type, each process in the directed cycle waits for a resource held by the next one. With multiple instances, a cycle does not by itself prove deadlock.",
+        "With one instance of each resource type, each process in the directed cycle waits for a resource held by the next one. With multiple instances, a cycle does not by itself prove deadlock.",
+        "With one instance of each resource type, each process in the directed cycle waits for a resource held by the next one. With multiple instances, a cycle does not by itself prove deadlock."
+      ]
+    }
+  }
+}

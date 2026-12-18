@@ -6,25 +6,29 @@ export const PROMPT_SCENARIOS = Object.freeze([
   Object.freeze({
     id: 'loan-desk',
     title: 'Campus laptop-loan desk',
-    context: 'A university lends laptops during assessments. Two students can be promised the same device; return records arrive late, Wi‑Fi drops, and some borrowers can only receive SMS. Two staff must run the desk. The cause of repeat booking failures is unknown. Design a better workflow without making loan access depend on having a smartphone.',
+    context: "A university lends 36 laptops from a small desk during assessments. Students reserve devices through a portal or by visiting in person. Last week three students arrived to collect a laptop already promised to someone else. Return records sometimes reach the desk late, and the same equipment appears available on one staff computer but unavailable on another. Wi‑Fi may fail for 20 minutes at busy times. Two staff members run the desk; they can send SMS, but not every borrower has a smartphone. The dean wants shorter queues and fewer duplicate promises without collecting unnecessary student information. Nobody has verified whether the failures came from overlapping reservations, delayed returns, or staff copying records between tools. The desk has four weeks to test any change before the next assessment period.",
+    cues: Object.freeze(["students with and without smartphones; two desk staff","reservation, collection, return; disputed availability","duplicate promises; check reservation and return timestamps","queue speed, booking accuracy, access without a smartphone","Wi‑Fi drops; measure duplicate promises and reconciliation time","compare candidate workflows and separate evidence from assumptions"]),
     anchor: /\b(laptops?|loans?|borrowers?|desk|bookings?)\b/i,
   }),
   Object.freeze({
     id: 'bus-access',
     title: 'Reliable campus shuttle information',
-    context: 'Three campuses share shuttles that are often rerouted. Arrival estimates occasionally jump backwards. Drivers have intermittent connectivity, students do not all have mobile data, and the transport office cannot hire more staff this term. Nobody knows yet whether the bad estimates come from missing updates, old route plans, or both.',
+    context: "Three campuses share six shuttle buses and one transport office. Students consult a website, printed signs, or the phone desk to learn about delays and temporary route changes. Last month two routes were diverted for roadworks. Some estimates jumped backwards or continued showing stops that were no longer served. Drivers report patches of poor connectivity, and the dispatcher sometimes learns about diversions only after a trip begins. It is not clear whether missing vehicle updates, outdated route plans, or inconsistent manual notes caused the misleading estimates. Some students have no mobile data, others rely on accessible vehicles, and the office cannot add staff this term. The transport director wants timely updates but does not want unstable estimates to make passengers miss buses.",
+    cues: Object.freeze(["passengers with and without data; drivers and dispatcher","route diversion, vehicle update, passenger notice","jumping estimates; inspect route versions and timestamp gaps","estimate speed, stability, accessibility and staff effort","poor connectivity; measure update delay and missed stop notices","show how users know an estimate is stale or uncertain"]),
     anchor: /\b(shuttles?|buses?|drivers?|routes?|estimates?)\b/i,
   }),
   Object.freeze({
     id: 'water-reading',
     title: 'Water supply readings for a small town',
-    context: 'A town collects tank levels from gauges and residents’ phone reports. Some sensor messages are late and some neighborhoods cannot easily submit digital reports. Staff recently overlooked an unusually low level; the cause is uncertain. The council wants reliable notifications, manual review for serious warnings, and a system its two technicians can maintain.',
+    context: "A small town monitors three water tanks with electronic gauges, staff readings, and calls from residents. The control room recently overlooked an unusually low reading while two neighborhoods reported weak supply. Several gauge messages arrived after the morning review, but nobody knows whether the event was caused by late readings, a measuring error, or a missed handover. Some residents can call but cannot easily submit a digital form. The council wants timely messages in plain language, a manual sign-off for serious alerts, and records staff can review after an incident. Two technicians have to maintain the system, and there is no budget for replacing all gauges this year. Faster alerts could improve service, but frequent false warnings could undermine trust or overwhelm staff.",
+    cues: Object.freeze(["residents who use calls or digital reports; two technicians","tank reading, shift handover, public notification","missed low reading; check time records and shift handover notes","warning speed, false alerts and human sign-off","late readings; measure warning delay and false warnings","separate observed evidence from possible causes of the incident"]),
     anchor: /\b(water|gauges?|tanks?|readings?|neighbou?rhoods?)\b/i,
   }),
   Object.freeze({
     id: 'lab-scheduling',
     title: 'Shared computer lab scheduling',
-    context: 'Several departments share a teaching lab. Some reserved sessions are unused while other classes are turned away. Paper bookings and the online list occasionally disagree. Students using assistive equipment need suitable computers. One technician manages the lab, and a network outage must not leave instructors without a way to confirm bookings.',
+    context: "Four departments share a 45-seat university computer lab with a small number of computers equipped for assistive software. Instructors reserve classes through an online list or by speaking to the single lab technician. Several bookings went unused last month while other classes were turned away. On two occasions an instructor's printed confirmation disagreed with the online list. Nobody has confirmed whether late cancellations, duplicate entries, or different interpretations of booking priority caused the conflict. A campus network outage must not leave instructors or students unable to confirm a scheduled session. The university wants to make unused capacity available without displacing classes that rely on specialist equipment. Each department wants predictable access, and the technician cannot spend more than 30 minutes a day reconciling records.",
+    cues: Object.freeze(["instructors, assistive-equipment users and the lab technician","reservation, cancellation, release and check-in","unused bookings and conflicts; compare confirmations and changes","predictable access, released capacity and equipment needs","network outage; measure double bookings and minutes of staff work","specify a pilot and how exceptions would be recorded"]),
     anchor: /\b(labs?|bookings?|instructors?|departments?|technicians?)\b/i,
   }),
 ]);
@@ -46,6 +50,13 @@ const BLOCKS = [
   { title: 'Choose and test tools', tip: 'Explain why a tool fits, how it might fail, and how you would evaluate it.', text: 'Justify each tool, state its limitations in [local context], and specify a pilot with measurable acceptance tests and failure cases.' },
   { title: 'Specify deliverables', tip: 'Ask for a concrete output and instructions for uncertainty.', text: 'Return a diagram, evidence table, comparison matrix, and ordered test plan. State assumptions, cite reliable sources, and flag facts that need human verification.' },
 ];
+
+export function promptBlockFor(scenario, index) {
+  const block = BLOCKS[index];
+  if (!block) return undefined;
+  const cue = scenario?.cues?.[index];
+  return cue ? { ...block, tip: block.tip + ' Consider: ' + cue + '.', text: block.text + ' [Adapt this to the case: ' + cue + '.]' } : block;
+}
 
 const EXAMPLE = [
   'Act as a systems designer for the campus laptop-loan desk. Help staff reduce duplicate laptop bookings without excluding borrowers who lack a smartphone.',
@@ -162,7 +173,7 @@ export function mountPromptStudio(container, { mode = 'train', scenario, onSubmi
     + '<button type="button" class="ps-secondary" data-ps-next>Change scenario</button></section>'
     + (practice
       ? '<div class="ps-actions"><button type="button" data-ps-start>Start 30-minute timer</button><span class="ps-timer" role="timer" aria-live="off" data-ps-timer>30:00</span></div>'
-      : '<section><h2>Building blocks</h2><p>Select a block to add an editable starting point. Replace brackets with your own details.</p><div class="ps-blocks">'
+      : '<section><h2>Building blocks</h2><p>Choose a block to add an editable instruction for your AI partner. Use the scenario cues to replace the brackets with your own decisions; ask the AI to investigate or compare, rather than writing the solution yourself.</p><div class="ps-blocks">'
         + BLOCKS.map(({ title, tip }, i) => '<button type="button" class="ps-block" data-ps-block="' + i + '"><strong>+ ' + esc(title) + '</strong><small>' + esc(tip) + '</small></button>').join('')
         + '</div><details class="ps-example"><summary>See a worked example for the laptop scenario</summary><p>Notice how it asks for evidence, compares designs, and specifies outputs instead of simply asking for an answer.</p><pre>' + esc(EXAMPLE)
         + '</pre><button type="button" class="ps-secondary" data-ps-example>Use example as a starting point</button></details></section>')
@@ -180,6 +191,9 @@ export function mountPromptStudio(container, { mode = 'train', scenario, onSubmi
   function displayScenario() {
     query('[data-ps-title]').textContent = current.title;
     query('[data-ps-context]').textContent = current.context;
+    if (!practice) container.querySelectorAll('[data-ps-block]').forEach((button) => {
+      button.querySelector('small').textContent = promptBlockFor(current, Number(button.dataset.psBlock)).tip;
+    });
   }
   function refreshCount() {
     const count = countPromptWords(input.value);
@@ -248,7 +262,7 @@ export function mountPromptStudio(container, { mode = 'train', scenario, onSubmi
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     }
-    container.querySelectorAll('[data-ps-block]').forEach((button) => button.addEventListener('click', () => insert(BLOCKS[Number(button.dataset.psBlock)].text), listen));
+    container.querySelectorAll('[data-ps-block]').forEach((button) => button.addEventListener('click', () => insert(promptBlockFor(current, Number(button.dataset.psBlock)).text), listen));
     query('[data-ps-example]').addEventListener('click', () => insert(EXAMPLE, true), listen);
     query('[data-ps-clear]').addEventListener('click', () => {
       if (input.value.trim() && !window.confirm('Clear your prompt draft?')) return;

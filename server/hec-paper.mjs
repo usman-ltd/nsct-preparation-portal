@@ -1,3 +1,5 @@
+import {questionStemKey} from './question-text.mjs';
+
 // HEC NSCT 2027, §§2 and 3 and Appendices B–K. The paper reports
 // separate sections; 75/25 targets are rounded to whole equal-mark items.
 export const hecCore = [
@@ -58,7 +60,7 @@ export function hecPools(bank) {
     if (!fairHecOptions(q) || typeof q.stem!=='string' ||
       !Array.isArray(q.explanations) || q.explanations.length!==4) continue;
     if (!pools.has(q.subject)) { pools.set(q.subject,[]); seen.set(q.subject,new Set()); }
-    const stem = q.stem.trim().toLowerCase().replace(/\s+/g,' ');
+    const stem = questionStemKey(q.stem);
     if (!stem || seen.get(q.subject).has(stem)) continue;
     const key=questionFamily(q);
     if (familyOwners.has(key) && familyOwners.get(key)!==q.subject) continue;

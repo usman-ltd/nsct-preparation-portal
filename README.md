@@ -35,11 +35,11 @@ Never copy .local, .env files, service keys or database dumps into published ass
 
 ## Papers and reports
 
-- Choose 20, 50 or 100 questions. The combined paper follows [HEC's published competency weights](https://nsct.hec.gov.pk/AreasOfCompetencies). Selected-subject papers rescale those weights and allocate remaining whole questions by largest remainder.
+- Choose 10, 20, 50 or 100 questions. The combined paper follows [HEC's published competency weights](https://nsct.hec.gov.pk/AreasOfCompetencies). Selected-subject papers rescale those weights and allocate remaining whole questions by largest remainder.
 - Every paper has unique questions. Within each subject, questions issued least often to that student come first. This exhausts unused questions before reuse. A paper's question and option order is shuffled independently.
 - Learning mode locks the first answer and reveals feedback. Exam mode permits revisions and reveals grading after submission. The server stores answers and grades completed papers. Reports include subject performance, printable review and CSV export.
 - Each verified student starts with an empty account history. Only papers created in this portal appear in their dashboard and reports.
-- There are 2,506 active questions. Among 7,518 distractors, 3,576 use the shared worked rationale. The remaining distractors have additional option-specific feedback or comparisons.
+- The curated bank includes both the imported topic questions and the NSCT 2027 additions. The portal reports the current bank size; the quiz generator excludes ineligible or administrator-disabled questions. The legacy correction list affects new papers, not previously issued attempts.
 - data/import-report.json identifies source exclusions. The import keeps the original question source and separates original keys from explanatory material. A four-choice answer key is available to the client only after the relevant feedback becomes available in the account-based portal.
 
 ## NSCT 2027 practice

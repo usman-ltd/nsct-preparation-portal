@@ -37,6 +37,7 @@ const defaultSubjects = [
   ["cyber", "Cyber Security", 5],
 ].map(([id, name, weight]) => ({ id, name, weight }));
 let subjects = defaultSubjects;
+let bankCounts = null;
 let user = null;
 let authReady = false;
 let activeAttempt = null;
@@ -101,6 +102,7 @@ async function identity() {
   user = data.user;
   if (data.subjects?.length) subjects = data.subjects;
   hec = data.hec ?? null;
+  bankCounts = data.bankCounts ?? null;
   extraSubjects = data.extendedSubjects || [];
   authReady = true;
 }
@@ -131,7 +133,7 @@ const eyebrow = (text) => `<div class="eyebrow">${escaped(text)}</div>`;
 const heading = (title, desc = "", tag = "NSCT Preparation Portal") =>
   `<div class="heading">${eyebrow(tag)}<h1>${escaped(title)}</h1>${desc ? `<p>${escaped(desc)}</p>` : ""}</div>`;
 function subjectTable() {
-  return `<section class="section panel"><div class="bar"><div><div class="eyebrow">Topic practice</div><h2>Practice subject weights</h2></div><span class="small">Share of a combined paper</span></div><p class="syllabus-note">Practise with 2,500+ questions across ${subjects.length} subject modules. Choose one module or combine several. Each new paper draws and shuffles questions from your selection.</p><div class="subjectlist">${subjects.map((s) => `<div class="subjectrow"><span>${escaped(s.name)}</span><progress value="${Number(s.weight)}" max="100" aria-label="${attr(s.name)} weight"></progress><b>${Number(s.weight)}%</b></div>`).join("")}</div></section>`;
+  return `<section class="section panel"><div class="bar"><div><div class="eyebrow">Topic practice</div><h2>Practice subject weights</h2></div><span class="small">Share of a combined paper</span></div><p class="syllabus-note">${Number.isSafeInteger(bankCounts?.total) ? `The bank contains ${bankCounts.total.toLocaleString("en-PK")} MCQs. ` : ""}Choose one subject or combine several. Each paper draws and shuffles eligible questions from your selection.</p><div class="subjectlist">${subjects.map((s) => `<div class="subjectrow"><span>${escaped(s.name)}</span><progress value="${Number(s.weight)}" max="100" aria-label="${attr(s.name)} weight"></progress><b>${Number(s.weight)}%</b></div>`).join("")}</div></section>`;
 }
 function syllabus() {
   main.innerHTML = `<section class="summary syllabus-intro">
@@ -581,7 +583,7 @@ function setup(preset) {
       "Build a practice paper",
       "Choose the subjects, length and feedback style for this attempt.",
     ) +
-    `<div class="actions section">${btn("hec", "Choose an HEC-format mock", true)}</div><div class="columns section"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${[...subjects,...extraSubjects].map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Difficulty</legend><div class="choices difficulty-picks">${pick("difficulty", "moderate", "Moderate", true)}${pick("difficulty", "hard", "Hard")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
+    `<div class="actions section">${btn("hec", "Choose an HEC-format mock", true)}</div><div class="columns section"><form class="panel" data-form="start"><fieldset><legend>Subjects</legend><div class="choices">${pick("scope", "all", "Combined paper", !preset)}${pick("scope", "selected", "Choose subjects", !!preset)}</div><div class="choices subject-picks" id="subjects" ${preset ? "" : "hidden"}>${[...subjects,...extraSubjects].map((s) => pick("subject", s.id, s.name, s.id === preset, "checkbox")).join("")}</div></fieldset><fieldset><legend>Paper length</legend><div class="choices">${[10, 20, 50, 100].map((n) => pick("size", n, n + " questions", n === 20)).join("")}</div></fieldset><fieldset><legend>Difficulty</legend><div class="choices difficulty-picks">${pick("difficulty", "moderate", "Moderate", true)}${pick("difficulty", "hard", "Hard")}</div></fieldset><fieldset><legend>Answer feedback</legend><div class="choices">${pick("mode", "learn", "Learning mode", true)}${pick("mode", "exam", "Exam mode")}</div><p class="hint" id="modeHint"></p></fieldset><p class="hint" id="capacity"></p><button class="btn" type="submit">Start paper</button></form><aside class="tinted"><div class="eyebrow">Paper blueprint</div><h2>Subject allocation</h2><p class="hint">Weights are scaled to the subjects in your paper.</p><div id="allocation"></div></aside></div>`;
   setupChange();
 }
 function setupChange() {
@@ -635,7 +637,7 @@ function hecSetup() {
       <fieldset><legend>Paper format</legend><div class="choices">${pick("paperParts","full","Full mock: Part A + Part B",true)}${pick("paperParts","a","Part A only: HEC-length MCQs")}</div></fieldset>
       <p class="hint">Each attempt draws a new length from 50 to 70 questions. The timers start when you begin each part.</p>
       <button class="btn" type="submit" ${first ? "" : "disabled"}>Start Part A</button>
-    </form><aside class="tinted"><h2>What to expect</h2><p><strong>Part A · 120 minutes:</strong> 75% common computing, 25% programme courses. One correct answer per question, no negative marking.</p><p><strong>Part B · 30 minutes:</strong> write a plain-text prompt for a scenario. Your writing receives a separate, unofficial practice score out of 100.</p><p><a href="${HEC_SOURCE}">Read HEC’s official framework</a></p></aside></div>`;
+    </form><aside class="tinted"><h2>What to expect</h2><p><strong>Part A · 120 minutes:</strong> 75% shared Computing Core across 10 courses (7.5% each), plus 25% from your programme’s three domain courses (about 8.33% each). The selected programme controls only the domain section. Targets are rounded to whole questions. A 60-question mock has 45 core and 15 domain questions. One correct answer per question; no negative marking.</p><p><strong>Part B · 30 minutes:</strong> write a plain-text prompt for a scenario. Your writing receives a separate, unofficial practice score out of 100.</p><p><a href="${HEC_SOURCE}">Read HEC’s official framework</a></p></aside></div>`;
 }
 function beginClock(deadline, element, expired) {
   clearInterval(clockTimer);
@@ -969,7 +971,7 @@ async function render() {
           if (turn === revision) {
             const assessment=readWriting(a.id)?.assessment;
             const sections=a.sections || [];
-            const summary=sections.map(x=>`<div><strong>${escaped(x.label)}</strong>${Number(x.score)} / ${Number(x.count)}</div>`).join("");
+            const summary=sections.map(x=>`<div><strong>${escaped(x.label)}</strong>${Number(x.score)} / ${Number(x.count)} (${x.count ? Math.round(Number(x.score) * 100 / Number(x.count)) : 0}%)</div>`).join("");
             main.querySelector(".summary").insertAdjacentHTML("afterend",`<section class="panel section"><h2>HEC mock scores</h2><div class="hec-results">${summary}<div><strong>Part B · prompt writing</strong>${assessment ? Number(assessment.score) + " / 100 (practice)" : "Not attempted"}</div></div></section>${assessment ? `<section class="section ps-studio">${module.renderPromptAssessment(assessment)}</section>` : ""}`);
           }
         }

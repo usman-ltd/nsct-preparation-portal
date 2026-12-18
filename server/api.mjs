@@ -1,6 +1,7 @@
-import {subjects,generate,present,summary,record,RequestError,balancedOptions} from './papers.mjs';
+import {subjects,generate,present,summary,record,RequestError,topicQuestionPool} from './papers.mjs';
 import {authenticate,authRoute,withSessionRenewal} from './auth.mjs';
 import {fairHecOptions,hecMetadata,practiceExtensions} from './hec-paper.mjs';
+import {curateLegacyQuestions} from './bank-curation.mjs';
 import authoredHecBank from '../data/hec-authored.json' with {type:'json'};
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,12 +38,12 @@ async function attemptAction(action,body,user,sql) {
 }
 
 const subjectCounts=(available,defs)=>defs.map(s=>({...s,
-  count:available.filter(q=>q.subject===s.id && fairHecOptions(q)).length,
-  hardCount:available.filter(q=>q.subject===s.id && fairHecOptions(q) && balancedOptions(q)).length}));
+  count:topicQuestionPool(available,s.id).length,
+  hardCount:topicQuestionPool(available,s.id,'hard').length}));
 const extensionSubjects=practiceExtensions.filter(s=>!subjects.some(base=>base.id===s.id));
 
 export function makeHandler({sql,bank,hecBank=authoredHecBank,handleAuth=authRoute}) {
-  const questionBank=[...bank,...hecBank];
+  const questionBank=[...curateLegacyQuestions(bank),...hecBank];
   let cachedMetadata, cachedDisableSignature;
   function paperMetadata(disabled) {
     const signature=[...disabled].sort().join('|');
@@ -55,6 +56,7 @@ export function makeHandler({sql,bank,hecBank=authoredHecBank,handleAuth=authRou
         subjects:subjectCounts(available,subjects),
         extendedSubjects:subjectCounts(available,extensionSubjects).filter(s=>s.count>0),
         hec:hecMetadata(available),
+        bankCounts:{total:questionBank.length,selectable:available.filter(fairHecOptions).length},
       },
     };
     return cachedMetadata;
